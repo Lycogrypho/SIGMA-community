@@ -353,7 +353,7 @@ lazy val root = project
              hmiCore.jvm, hmiCore.js, hmiFrontend,
              generatorsApi, generatorsIec, generatorsDocs, testkit)
   .settings(
-    name           := "sigma",
+    name           := "sigma-community",
     publish / skip := true,
 
     // ── PlantUML dependency (resolved, never on project classpath) ────────────
