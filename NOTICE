@@ -1,0 +1,25 @@
+SIGMA - Scala Industrial Generator for Modeling and Automation
+
+Third-party material carried in this repository, with its licence. SIGMA's own
+licence is described in LICENSE.
+
+1. svg-pan-zoom 3.6.1
+   Path:     docs/src/vendor/svg-pan-zoom/svg-pan-zoom.min.js
+   Source:   https://github.com/bumbu/svg-pan-zoom, commit
+             31e763aa8e011693cf6086a357011825168b897d (tag 3.6.1), dist/svg-pan-zoom.min.js
+   SHA-256:  f463710320089c61d0f57cec2b886c02de04e21eb92ebd22eaa327fdf0a6b7c6
+   Licence:  BSD 2-Clause, Copyright 2009-2010 Andrea Leofreddi; the full text is
+             docs/src/vendor/svg-pan-zoom/LICENSE
+             (SHA-256 a4fbaf0b818914459316cb22e1a9d01e0f8786fc10cfe355077cca048daa028a)
+   Use:      pan and zoom for the class diagram on the documentation site's
+             architecture page. Vendored, never loaded from a CDN.
+
+2. Fredoka One
+   Path:     the "SIGMA" lettering in docs/src/Logo_SIGMA.svg, Banner.svg,
+             logo_bw.svg and logo2.png, converted to outlines
+   Source:   Fredoka One by Milena Brandao, https://fonts.google.com/specimen/Fredoka+One
+   Licence:  SIL Open Font License 1.1, https://openfontlicense.org
+
+The libraries the build resolves are not redistributed by this repository; each
+published SIGMA JAR names them in its POM, and the command-line fat JAR bundles
+them; that JAR's inventory is not yet written here.

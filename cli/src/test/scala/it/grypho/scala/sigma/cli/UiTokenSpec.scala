@@ -1,0 +1,80 @@
+package it.grypho.scala.sigma.cli
+
+import org.scalatest.funspec.AnyFunSpec
+import org.scalatest.matchers.should.Matchers
+
+import java.io.{ByteArrayOutputStream, PrintStream}
+import java.nio.charset.StandardCharsets
+
+/** SIGMA F_0133 — `sigma ui --token` takes a real value or nothing.
+  *
+  * `--token "$SIGMA_TOKEN"` with the variable unset gave `Some("")`: the non-loopback warning
+  * was skipped, "auth enabled" printed, and an empty token admitted every request carrying one.
+  * `--token=abc` was ignored, so auth stayed off without a word. Each refusal here returns 1
+  * before a server starts, so none of these tests can block.
+  */
+class UiTokenSpec extends AnyFunSpec with Matchers:
+
+  private def exit(args: String*): Int =
+    val buf = new ByteArrayOutputStream()
+    Console.withOut(new PrintStream(buf, true, StandardCharsets.UTF_8))(Main.run(args.toArray))
+
+  // SIGMA F_0188 — the JDK reads it once per JVM; the hmi library never sets it, `sigma ui` does,
+  // unless the command line already has (`-Dsun.net.httpserver.maxReqTime=…`).
+  describe("Ui.requestTimeLimit"):
+    it("limits a request's arrival to 120 s, unless the property is already set"):
+      Ui.requestTimeLimit(None) shouldBe Some("120")
+      Ui.requestTimeLimit(Some("5")) shouldBe None
+
+  describe("Ui.tokenArg"):
+
+    it("is no token without the flag"):
+      Ui.tokenArg(Array("--host", "0.0.0.0")) shouldBe Right(None)
+
+    it("reads both --token <value> and --token=<value>"):
+      Ui.tokenArg(Array("--token", "s3cret")) shouldBe Right(Some("s3cret"))
+      Ui.tokenArg(Array("--token=s3cret")) shouldBe Right(Some("s3cret"))
+
+    it("keeps a value that starts with one dash, as a random token may"):
+      Ui.tokenArg(Array("--token", "-x9")) shouldBe Right(Some("-x9"))
+
+    it("refuses an empty or blank value"):
+      for args <- Seq(Array("--token", ""), Array("--token", "  "), Array("--token=")) do
+        Ui.tokenArg(args).isLeft shouldBe true
+
+    it("refuses a missing value and a flag taken for one"):
+      Ui.tokenArg(Array("--token")).isLeft shouldBe true
+      Ui.tokenArg(Array("--token", "--host", "0.0.0.0")).isLeft shouldBe true
+
+    it("refuses the flag given twice"):
+      Ui.tokenArg(Array("--token", "a", "--token=b")).isLeft shouldBe true
+
+  describe("Ui.resolveToken (SIGMA F_0173)"):
+
+    val noEnv: String => Option[String] = _ => None
+    def env(v: String): String => Option[String] = k => Option.when(k == Ui.TokenEnv)(v)
+
+    it("takes --token first, then the environment"):
+      Ui.resolveToken(Array("--token", "a"), env("b")) shouldBe Right("a" -> Ui.TokenSource.Flag)
+      Ui.resolveToken(Array.empty, env("b")) shouldBe Right("b" -> Ui.TokenSource.Environment)
+
+    it("generates one when neither gives it: long, URL-safe, and new each time"):
+      val Right((t1, s1)) = Ui.resolveToken(Array.empty, noEnv): @unchecked
+      val Right((t2, _))  = Ui.resolveToken(Array.empty, noEnv): @unchecked
+      s1 shouldBe Ui.TokenSource.Generated
+      t1.length should be >= 43
+      t1 should fullyMatch regex "[A-Za-z0-9_-]+"
+      t1 should not be t2
+
+    it("refuses a blank environment variable, as it refuses a blank --token"):
+      Ui.resolveToken(Array.empty, env("  ")).isLeft shouldBe true
+
+    it("still refuses a bad --token, whatever the environment holds"):
+      Ui.resolveToken(Array("--token", ""), env("b")).isLeft shouldBe true
+
+  describe("sigma ui"):
+
+    it("exits 1 on a refused token, before any server starts"):
+      exit("ui", "--token", "") shouldBe 1
+      exit("ui", "--host", "0.0.0.0", "--token=") shouldBe 1
+      exit("ui", "--token") shouldBe 1

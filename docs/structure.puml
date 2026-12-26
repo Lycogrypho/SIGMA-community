@@ -1,0 +1,262 @@
+@startuml structure
+' SIGMA — packages and their main public classes (METHODOLOGY §13.4, SIGMA D_0040).
+' `sbt puml` renders this to docs/src/structure.svg, embedded in architecture.md.
+'
+' Legend — classes are coloured by stereotype, by role:
+'   <<model>>     case classes of the ISA-88 model           #DDEEFF
+'   <<value>>     value carriers: envelopes, configs, wire types, outputs  #E6F5E6
+'   <<algorithm>> objects and classes that hold a rule or a behaviour  #FFF1D6
+'   <<enum>>      enums and data tables                      #EFE6FA
+'   <<trait>>     traits                                     #FBE3E3
+'
+' Public surface only, the classes a reader of that package's page meets first. Each
+' links to the page that documents it. Update this file in the unit of work that adds
+' or removes a public class or package.
+
+title SIGMA — packages and main classes
+
+set namespaceSeparator none
+hide empty members
+hide circle
+skinparam svgLinkTarget _parent
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName Verdana
+skinparam ArrowColor #555555
+skinparam PackageBorderColor #888888
+skinparam class {
+  BorderColor #666666
+  BackgroundColor<<model>> #DDEEFF
+  BackgroundColor<<value>> #E6F5E6
+  BackgroundColor<<algorithm>> #FFF1D6
+  BackgroundColor<<enum>> #EFE6FA
+  BackgroundColor<<trait>> #FBE3E3
+}
+
+' ── The port and the wire facts. Depends on nothing (SIGMA F_0093). ────────────────────────────
+package "signals" as signals {
+  class ValueSource <<trait>> [[opc-hmi.html]]
+  class Tag <<value>> [[opc-hmi.html]]
+  class SignalValue <<enum>> [[opc-hmi.html]]
+  class WriteResult <<enum>> [[opc-hmi.html]]
+  class ModbusRegister <<enum>> [[runbooks/index.html]]
+  class WordOrder <<enum>> [[model.html]]
+}
+
+' ── The clients. Depends on signals only (SIGMA F_0093). ────────────────────────────────────────
+package "comm" as comm {
+  class OpcClient <<algorithm>> [[runbooks/index.html]]
+  class OpcSecurity <<value>> [[opc-hmi.html]]
+  class OpcPki <<algorithm>> [[opc-hmi.html]]
+  class OpcValueSource <<algorithm>> [[runbooks/index.html]]
+  class ModbusValueSource <<algorithm>> [[runbooks/index.html]]
+  class OpcAddress <<algorithm>> [[opc-hmi.html]]
+}
+
+' ── Foundation: the model. Depends on no library, and on no module but signals. ────────
+package "core.behavior" as core {
+  class ProcessCell <<model>> [[model.html]]
+  class ProcessUnit <<model>> [[model.html]]
+  class EquipmentModule <<model>> [[model.html]]
+  class ControlModule <<trait>> [[model.html]]
+  class PrimitiveCM <<model>> [[control-modules/index.html]]
+  class State <<model>> [[model.html]]
+  class Command <<model>> [[model.html]]
+  class Phase <<model>> [[model.html]]
+  class PhaseSlot <<trait>> [[model.html]]
+  class Parameter <<model>> [[model.html]]
+  class ConditionCatalog <<model>> [[model.html]]
+  class Condition <<enum>> [[model.html]]
+  class UnitClass <<model>> [[model.html]]
+  class EmClass <<model>> [[model.html]]
+  class ClassCatalog <<model>> [[model.html]]
+  class UnitMode <<model>> [[model.html]]
+  class "Interface" as CoreInterface <<model>> [[model.html]]
+  class DeviceInterface <<model>> [[model.html]]
+  class CmType <<enum>> [[control-modules/index.html]]
+  class Protocol <<enum>> [[model.html]]
+  class ValidationError <<enum>> [[model.html]]
+  class OuterStateRegistry <<enum>> [[model.html]]
+  class PackTagRegistry <<enum>> [[cheatsheet.html]]
+  class Validate <<algorithm>> [[model.html]]
+  class Flatten <<algorithm>> [[model.html]]
+  class ControllerLayout <<algorithm>> [[model.html]]
+  class NodePaths <<algorithm>> [[opc-hmi.html]]
+  class Interfaces <<algorithm>> [[model.html]]
+  class ConditionOperands <<algorithm>> [[model.html]]
+  class Mechanisms <<algorithm>> [[generation.html]]
+  class Devices <<algorithm>> [[generation.html]]
+  class ScadaBlocks <<algorithm>> [[generation.html]]
+  class ScadaAddresses <<algorithm>> [[generation.html]]
+  class RuntimeTags <<algorithm>> [[simulation.html]]
+  class AcConfig <<model>> [[control-modules/CM_AC.html]]
+  class AcaInstance <<model>> [[control-modules/CM_AC.html]]
+  class AcContract <<algorithm>> [[control-modules/CM_AC.html]]
+  class AcKinds <<algorithm>> [[control-modules/CM_AC.html]]
+  class AcContractPort <<trait>> [[developer.html]]
+  class AcEntryChecksum <<trait>> [[developer.html]]
+  class AcValidation <<algorithm>> [[control-modules/CM_AC.html]]
+  class AcRecord <<algorithm>> [[control-modules/CM_AC.html]]
+}
+
+' ── The envelope: the project as stored. Depends on core. ───────────────────────────────────────
+package "persistence" as persistence {
+  class SigmaProject <<value>> [[persistence.html]]
+  class Controller <<value>> [[persistence.html]]
+  class PlatformConfig <<value>> [[persistence.html]]
+  class Codecs <<algorithm>> [[persistence.html]]
+  class XmlCodecs <<algorithm>> [[persistence.html]]
+  class Migration <<algorithm>> [[persistence.html]]
+  class ProjectFolder <<algorithm>> [[persistence.html]]
+  class LibraryStore <<algorithm>> [[persistence.html]]
+  class DecodeError <<trait>> [[persistence.html]]
+  class MigrateError <<trait>> [[persistence.html]]
+  class ScadaPoints <<algorithm>> [[generation.html]]
+  class OpcUaServers <<algorithm>> [[generation.html]]
+}
+
+' ── Authoring: the single-import DSL. Depends on core and persistence. ───────────────────────
+package "dsl" as dslpkg {
+  class dsl <<algorithm>> [[dsl.html]]
+}
+
+' ── Engines: the simulation. Depends on core and persistence. ────────────────────────────────
+package "runtime" as runtime {
+  class CellRun <<algorithm>> [[simulation.html]]
+  class PhaseRunner <<algorithm>> [[simulation.html]]
+  class PhaseStateMachine <<algorithm>> [[simulation.html]]
+  class PhaseSequencer <<algorithm>> [[simulation.html]]
+  class EmHierarchy <<algorithm>> [[simulation.html]]
+  class CmExecutor <<algorithm>> [[simulation.html]]
+  class ModuleFaults <<algorithm>> [[simulation.html]]
+  class RuntimeValueSource <<algorithm>> [[simulation.html]]
+  class ScenarioRunner <<algorithm>> [[simulation.html]]
+  class AcStep <<algorithm>> [[control-modules/CM_AC.html]]
+}
+
+' ── Engines: code generation. Depends on core, persistence and comm (OpcAddress, SIGMA F_0098). One package across the generator modules (SIGMA F_0162): generators-api, -iec, -docs; the commercial backends add theirs. ──
+package "generators" as generators {
+  class Generator <<trait>> [[generation.html]]
+  class GeneratedFile <<value>> [[generation.html]]
+  class GenerateOptions <<value>> [[generation.html]]
+  class CmLayout <<enum>> [[generation.html]]
+  class StGenerator <<algorithm>> [[generation.html]]
+  class MarkdownGenerator <<algorithm>> [[generation.html]]
+  class ScalaDslGenerator <<algorithm>> [[generation.html]]
+  class InterfaceLayout <<value>> [[generation.html]]
+  class GuardedOutput <<algorithm>> [[generation.html]]
+  class CmTemplates <<algorithm>> [[control-modules/index.html]]
+}
+
+' ── Servers: OPC UA. Depends on core, persistence and comm (SIGMA F_0160). ────────
+package "opc" as opc {
+  class OpcServer <<algorithm>> [[opc-hmi.html]]
+  class OpcServerConfig <<value>> [[opc-hmi.html]]
+  class SigmaNamespace <<algorithm>> [[opc-hmi.html]]
+  class ScadaNamespace <<algorithm>> [[opc-hmi.html]]
+}
+
+' ── The HMI's wire types, JVM and Scala.js. Depends on no SIGMA module. ───────────────────
+package "hmicore" as hmicore {
+  class HierarchyResponse <<value>> [[opc-hmi.html]]
+  class CellNode <<value>> [[opc-hmi.html]]
+  class UnitNode <<value>> [[opc-hmi.html]]
+  class EmNode <<value>> [[opc-hmi.html]]
+  class DesignTimeState <<algorithm>> [[opc-hmi.html]]
+  class Doubles <<algorithm>> [[developer.html]]
+}
+
+' ── Servers: the HMI. Depends on comm, opc, runtime, generators and hmicore. ────────────────────────────
+package "hmi" as hmi {
+  class HmiServer <<algorithm>> [[opc-hmi.html]]
+  class HmiApi <<algorithm>> [[opc-hmi.html]]
+  class SimController <<algorithm>> [[opc-hmi.html]]
+}
+
+' ── The project REST API and the one mutation layer. Part of hmi; depends on hmicore. ────────
+package "hmi.project" as hmiproject {
+  class ProjectApi <<algorithm>> [[opc-hmi.html]]
+  class ProjectMutations <<algorithm>> [[opc-hmi.html]]
+}
+
+' ── Front ends. Nothing depends on them. ────────────────────────────────────────────────────
+package "hmifrontend" as hmifrontend {
+  class App <<algorithm>> [[tutorial.html]]
+  class AppState <<value>> [[tutorial.html]]
+}
+
+' ── The browser's views, one per file. Part of hmifrontend; read only hmicore's types. ───────
+package "hmifrontend.views" as hmiviews {
+  class TreePanel <<algorithm>> [[tutorial.html]]
+  class InspectorPanel <<algorithm>> [[tutorial.html]]
+  class PhaseMatrix <<algorithm>> [[tutorial.html]]
+  class SimPanel <<algorithm>> [[tutorial.html]]
+  class Shared <<algorithm>> [[tutorial.html]]
+  class SaveToLibrary <<algorithm>> [[persistence.html]]
+}
+
+' ── The command line and the REPL: the application over every JVM module. ────────────────────
+package "cli" as cli {
+  class Main <<algorithm>> [[cheatsheet.html]]
+  class Repl <<algorithm>> [[cheatsheet.html]]
+  class ProjectArg <<algorithm>> [[cheatsheet.html]]
+}
+
+' ── The model's composition ────────────────────────────────────────────────────────────────────
+ProcessCell *-- "1..*" ProcessUnit
+ProcessUnit *-- ConditionCatalog
+ProcessUnit *-- "*" EquipmentModule
+ProcessUnit *-- "*" Phase
+EquipmentModule *-- "*" EquipmentModule : inner
+EquipmentModule *-- "*" ControlModule
+EquipmentModule *-- "*" Parameter
+EquipmentModule *-- "*" State
+State *-- "*" Command
+Phase *-- "*" PhaseSlot : by PackML state
+ControlModule <|-- PrimitiveCM
+ClassCatalog *-- "*" UnitClass
+ClassCatalog *-- "*" EmClass
+ConditionCatalog *-- "*" Condition
+PrimitiveCM *-- "0..1" AcConfig : CM_AC
+AcValidation ..> AcKinds : kind, parameters
+AcValidation ..> AcContract : aliases, roles
+AcRecord ..> AcConfig : members, initial values
+CmTemplates ..> AcRecord : CM_AC record, slots
+AcStep ..> AcRecord : one scan
+AcContract ..> AcContractPort : reads
+AcKinds ..> AcContractPort : reads
+CellRun ..> AcEntryChecksum : checksum
+
+' ── The envelope and its readers ──────────────────────────────────────────────────────────────────
+SigmaProject *-- "*" ProcessCell
+SigmaProject *-- ClassCatalog
+SigmaProject *-- "*" Controller
+SigmaProject *-- "*" CoreInterface
+SigmaProject *-- "*" DeviceInterface
+SigmaProject *-- "*" AcaInstance
+Generator <|.. StGenerator
+Generator <|.. MarkdownGenerator
+Generator <|.. ScalaDslGenerator
+ScadaPoints ..> OpcUaServers : connection data
+ScadaPoints ..> ScadaAddresses : brand rules
+InterfaceLayout ..> OpcUaServers : connection data
+Generator ..> GeneratedFile : produces
+ValueSource <|.. OpcValueSource
+ValueSource <|.. ModbusValueSource
+OpcValueSource ..> OpcClient
+OpcClient ..> OpcSecurity : connects as
+OpcSecurity ..> OpcPki : certificate, trust list
+OpcServer ..> OpcPki : optional security
+ValueSource ..> WriteResult : writeAll
+HmiApi ..> OpcClient
+OpcServer ..> ValueSource : serves
+OpcServer ..> ScadaPoints : node ids
+HmiServer ..> SimController
+SimController ..> CellRun
+CellRun ..> RuntimeValueSource
+RuntimeValueSource ..> EmHierarchy
+RuntimeValueSource ..> ModuleFaults : faults
+Validate ..> ConditionOperands
+ProjectApi ..> LibraryStore
+
+@enduml

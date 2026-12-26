@@ -1,0 +1,37 @@
+SIGMA-community is licensed in two parts.
+
+Open modules - GNU Affero General Public License, version 3 (AGPL-3.0-only)
+
+  sigma-core             the ISA-88 model, validation and the DSL's foundations
+  sigma-dsl              the Scala DSL
+  sigma-persistence      JSON and XML project files
+  sigma-runtime          the simulation runtime
+  sigma-opc              the OPC UA server
+  sigma-hmi-core         the HMI's wire types (JVM and Scala.js)
+  sigma-hmi              the embedded HMI
+  sigma-cli              the command-line tool
+  sigma-testkit          the shared test fixtures
+
+  with the output exception (OUTPUT-EXCEPTION), on the modules whose text
+  reaches generated code:
+
+  sigma-generators-api   what every generation backend shares
+  sigma-generators-iec   IEC 61131-3 Structured Text and its templates
+  sigma-generators-docs  Markdown documentation and the Scala DSL export
+
+  The terms are in COPYING.AGPL.
+
+Open libraries - GNU General Public License, version 3 (GPL-3.0-only)
+
+  sigma-signals          the value-source port and the Modbus wire types
+  sigma-comm             the OPC UA and Modbus TCP clients
+
+  The terms are in COPYING.
+
+Every module above, AGPL and GPL alike, also carries the EPL-2.0 linking
+permission (EPL-EXCEPTION): it may be combined and conveyed with libraries
+under the Eclipse Public License, version 2.0, such as Eclipse Milo, which
+sigma-comm, sigma-opc, sigma-hmi and sigma-cli use.
+
+Each published JAR carries, under META-INF/, the licence files of its part;
+sigma.jar carries them under META-INF/sigma/.

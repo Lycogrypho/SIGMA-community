@@ -1,0 +1,13 @@
+/* SIGMA Scaladoc custom styles
+   Add project-specific overrides here; the file is injected into every
+   generated HTML page by the `injectApiStyles` sbt task.            */
+
+/* ── Project logo in the navigation header ────────────────────────────────
+   Scaladoc 3 places the -project-logo image inside #logo (root-level
+   navigation) and .projectLogo (module-level pages).  Both selectors are
+   included for robustness across minor Scaladoc version variations.      */
+#logo img,
+.projectLogo img {
+  height: 48px;
+  width: auto;
+}

@@ -1,0 +1,166 @@
+package it.grypho.scala.sigma.opc
+
+import org.scalatest.funspec.AnyFunSpec
+import org.scalatest.matchers.should.Matchers
+import org.eclipse.milo.opcua.sdk.client.OpcUaClient
+
+class OpcServerSpec extends AnyFunSpec with Matchers:
+
+  describe("OpcServer"):
+
+    it("starts and stops cleanly"):
+      val server = new OpcServer(OpcServerConfig(port = 0, serverName = "sigma-test-1"))
+      noException should be thrownBy server.start()
+      noException should be thrownBy server.stop()
+
+    it("stop is idempotent when the server has not been started"):
+      val server = new OpcServer(OpcServerConfig(port = 0, serverName = "sigma-test-2"))
+      noException should be thrownBy server.stop()
+      noException should be thrownBy server.stop()
+
+    it("accepts an OPC UA client connection on the configured endpoint"):
+      val server = new OpcServer(OpcServerConfig(port = 0, serverName = "sigma-test-3"))
+      server.start()
+      try
+        // Milo 1.0 client: create + connect are synchronous and throw on failure.
+        val client = OpcUaClient.create(server.endpointUrl)
+        try client.connect()
+        finally
+          try client.disconnect() catch case _: Exception => ()
+      finally
+        server.stop()
+
+  // ── SIGMA §1.11 ephemeral ports and stop/start safety ─────────────────────────────
+  describe("OpcServer port allocation"):
+
+    it("honours an explicitly configured port"):
+      val server = new OpcServer(OpcServerConfig(port = 62599, serverName = "sigma-fixed"))
+      server.boundPort shouldBe 62599
+      server.endpointUrl shouldBe "opc.tcp://127.0.0.1:62599/sigma-fixed"
+
+    it("resolves port 0 to a real free port before start"):
+      // Before `start()` matters: callers read `endpointUrl` to build a client,
+      // and some do so ahead of starting the server.
+      val server = new OpcServer(OpcServerConfig(port = 0, serverName = "sigma-eph"))
+      server.boundPort should not be 0
+      server.boundPort should (be > 0 and be <= 65535)
+      server.endpointUrl should include(server.boundPort.toString)
+
+    it("keeps the resolved port stable across a stop/start cycle"):
+      val server = new OpcServer(OpcServerConfig(port = 0, serverName = "sigma-eph-stable"))
+      val first  = server.boundPort
+      server.start()
+      server.stop()
+      server.boundPort shouldBe first
+      server.endpointUrl should include(first.toString)
+
+    // The property the suites depend on: one shared `port = 0` config must not
+    // hand two servers the same port, or nothing is actually fixed.
+    it("gives every instance built from one shared config a distinct port"):
+      val shared  = OpcServerConfig(port = 0, serverName = "sigma-eph-shared")
+      val servers = (1 to 5).map(_ => new OpcServer(shared))
+      servers.map(_.boundPort).distinct should have size servers.size
+
+    // This is the SIGMA §1.11 failure reproduced deliberately: rebinding one port in
+    // quick succession is exactly what AddressSpaceSpec did once per test.
+    // The port must be fixed for the test to mean anything, but it is obtained
+    // from an OS assignment rather than written as a literal — every port is
+    // inside Windows' dynamic range, so a literal can be taken at any moment.
+    it("can restart on the same fixed port immediately after stop"):
+      val reused = new OpcServer(OpcServerConfig(port = 0, serverName = "sigma-probe")).boundPort
+      val server = new OpcServer(OpcServerConfig(port = reused, serverName = "sigma-restart"))
+      (1 to 3).foreach: i =>
+        withClue(s"restart cycle $i: "):
+          noException should be thrownBy server.start()
+          val client = OpcUaClient.create(server.endpointUrl)
+          try client.connect()
+          finally
+            try client.disconnect() catch case _: Exception => ()
+          noException should be thrownBy server.stop()
+
+    it("releases the port by the time stop returns"):
+      val server = new OpcServer(OpcServerConfig(port = 0, serverName = "sigma-release"))
+      server.start()
+      server.stop()
+      // If stop only issued the close, this bind would intermittently fail —
+      // which is the whole defect SIGMA §1.11 describes.
+      val probe = new java.net.ServerSocket()
+      try
+        probe.setReuseAddress(false)
+        noException should be thrownBy
+          probe.bind(new java.net.InetSocketAddress("0.0.0.0", server.boundPort))
+      finally probe.close()
+
+  // SIGMA F_0078: it bound every interface by default and advertised 127.0.0.1 whatever it bound,
+  // so a running simulation took anonymous writes from the network, and a client elsewhere
+  // was handed an endpoint pointing back at itself.
+  describe("OpcServer binding (SIGMA F_0078)"):
+
+    it("listens on loopback unless told otherwise"):
+      OpcServerConfig().host shouldBe "127.0.0.1"
+      new OpcServer(OpcServerConfig(port = 0)).endpointUrl should startWith("opc.tcp://127.0.0.1:")
+
+    it("refuses a connection on this machine's network address by default"):
+      val address = siteAddress.getOrElse(cancel("no non-loopback IPv4 address on this machine"))
+      val server  = new OpcServer(OpcServerConfig(port = 0, serverName = "sigma-bind-default"))
+      server.start()
+      try
+        reachable("127.0.0.1", server.boundPort) shouldBe true
+        reachable(address, server.boundPort) shouldBe false
+      finally server.stop()
+
+    it("bound to one address, is reached and advertised there, and not on loopback"):
+      val address = siteAddress.getOrElse(cancel("no non-loopback IPv4 address on this machine"))
+      val server  = new OpcServer(OpcServerConfig(host = address, port = 0, serverName = "sigma-bind-one"))
+      server.config.advertisedHosts shouldBe Vector(address)
+      server.endpointUrl should startWith(s"opc.tcp://$address:")
+      server.start()
+      try
+        reachable("127.0.0.1", server.boundPort) shouldBe false
+        connects(server.endpointUrl) shouldBe true
+      finally server.stop()
+
+    it("bound to every interface, is reached on loopback and on the network"):
+      val config = OpcServerConfig(host = "0.0.0.0", port = 0, serverName = "sigma-bind-all")
+      config.advertisedHosts.head shouldBe "127.0.0.1"
+      val server = new OpcServer(config)
+      server.endpointUrl should startWith("opc.tcp://127.0.0.1:")
+      server.start()
+      try
+        connects(server.endpointUrl) shouldBe true
+        siteAddress.foreach(a => reachable(a, server.boundPort) shouldBe true)
+      finally server.stop()
+
+    it("writes an IPv6 bind in brackets"):
+      OpcServerConfig(host = "::1", port = 4840).endpointUrl(4840) shouldBe "opc.tcp://[::1]:4840/sigma"
+      OpcServerConfig(host = "::").connectHost shouldBe "127.0.0.1"
+
+    it("knows loopback by every name, in any case"):
+      Seq("127.0.0.1", "localhost", "LOCALHOST", "::1", "[::1]").foreach(h => OpcServerConfig.isLoopback(h) shouldBe true)
+      Seq("0.0.0.0", "192.168.1.5", "::").foreach(h => OpcServerConfig.isLoopback(h) shouldBe false)
+
+  /** An IPv4 address of this machine other than loopback, if it has one that is up. */
+  private def siteAddress: Option[String] =
+    import scala.jdk.CollectionConverters.*
+    java.net.NetworkInterface.networkInterfaces().iterator().asScala
+      .filter(i => i.isUp && !i.isLoopback)
+      .flatMap(_.getInetAddresses.asScala)
+      .collectFirst { case a: java.net.Inet4Address if !a.isLoopbackAddress && !a.isLinkLocalAddress => a.getHostAddress }
+
+  /** Whether a TCP connection to `host:port` is accepted. */
+  private def reachable(host: String, port: Int): Boolean =
+    val socket = new java.net.Socket()
+    try
+      socket.connect(new java.net.InetSocketAddress(host, port), 2000)
+      true
+    catch case _: java.io.IOException => false
+    finally socket.close()
+
+  /** Whether an OPC UA session opens at `url`, following the endpoint the server hands back. */
+  private def connects(url: String): Boolean =
+    val client = OpcUaClient.create(url)
+    try
+      client.connect()
+      true
+    finally
+      try client.disconnect() catch case _: Exception => ()

@@ -1,0 +1,28 @@
+# Dependabot configuration.
+#
+# Note: Dependabot has no native "sbt" package ecosystem, so it cannot open
+# version-bump PRs for the Scala/Java dependencies pinned in build.sbt directly.
+# Those are covered instead by the Dependency Submission API: the `dependency-graph`
+# job in .github/workflows/scala.yml uploads the resolved graph, and Dependabot
+# raises *security alerts* against it when new CVEs are disclosed (Milo, Netty,
+# BouncyCastle, j2mod, uPickle, scala-xml, …).
+#
+# This file keeps the GitHub Actions themselves patched — including the pinned
+# scalacenter/sbt-dependency-submission SHA — so the scanning pipeline does not
+# silently rot. It also watches the npm tree (SIGMA F_0157): jsdom and what it brings,
+# test-only, but installed by CI's `npm ci`.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "test-deps"

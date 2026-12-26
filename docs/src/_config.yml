@@ -1,0 +1,66 @@
+# The documentation site (SIGMA D_0040, METHODOLOGY §13.3). Jekyll renders mdoc's output,
+# target/mdoc, and never docs/src: kramdown rejects `scala mdoc` fences, and the
+# input carries none of the results mdoc evaluated. How the site is built and
+# deployed, and the traps met doing it: docs/README.md.
+
+title: SIGMA
+# Kept identical to the GitHub repository's description (SIGMA §13.5): the two links are
+# shared interchangeably. Change both or neither.
+description: >-
+  ISA-88 plant models in Scala 3: generate IEC 61131-3 Structured Text, the SCADA's
+  OPC UA view and a specification from one model, and simulate it before it reaches a controller.
+
+url: "https://lycogrypho.github.io"
+baseurl: "/SIGMA-community"
+
+theme: just-the-docs
+plugins:
+  - jekyll-seo-tag
+  - jekyll-relative-links
+
+# Paths start with `/` and never repeat the baseurl (SIGMA §13.5): the theme prefixes it.
+logo: "/Banner.svg"
+search_enabled: true
+heading_anchors: true
+
+# The theme's own stylesheets use Sass features Dart Sass deprecates; a few hundred
+# lines of warnings per build would bury a real message. Silenced, not fixed: they
+# are the theme's to change.
+sass:
+  quiet_deps: true
+  silence_deprecations: [import, global-builtin, color-functions]
+
+# /api is produced after mdoc runs, so its link is absolute (SIGMA §13.3).
+aux_links:
+  "API reference":
+    - "https://lycogrypho.github.io/SIGMA-community/api/"
+  "SIGMA on GitHub":
+    - "https://github.com/Lycogrypho/SIGMA-community"
+
+# The Open Graph image goes through `defaults:`. jekyll-seo-tag silently ignores a
+# root-level `image:` — no image, and no error either (SIGMA §13.5).
+# `layout` too: GitHub's own Pages build adds one through jekyll-default-layout, plain
+# `jekyll build` does not, and a page without it renders as a bare fragment — no
+# sidebar, no head, so no SEO tags either (measured, SIGMA D_0040).
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: "default"
+      image: "/logo2.png"
+
+# Assets that ARE referenced, and must never be listed below — an excluded Open
+# Graph image is a 404 that no build step catches:
+#   Banner.svg     README, index.md, `logo:` above, Scaladoc's -project-logo
+#   logo_bw.svg    the inline logo of every subsidiary page
+#   logo2.png      `image:` above, and GitHub's social preview
+#   structure.svg  architecture.md
+#   vendor/svg-pan-zoom/  architecture.md (vendored, see NOTICE)
+# (`_assets/` is dropped by Jekyll as any `_` directory is; the API carries its own copy.)
+exclude:
+  - Gemfile
+  - Gemfile.lock
+  - vendor/bundle/
+  - Logo_SIGMA_bkp.svg
+  # The original logo: credited in the README (a repository link), shown by no page (SIGMA D_0085).
+  - Logo_SIGMA.svg

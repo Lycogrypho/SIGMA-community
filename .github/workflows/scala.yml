@@ -1,0 +1,194 @@
+# This workflow uses actions that are not certified by GitHub.
+# They are provided by a third-party and are governed by
+# separate terms of service, privacy policy, and support
+# documentation.
+
+name: Scala CI
+
+on:
+  push:
+    branches: [ "main" ]
+    # SIGMA D_0007 — a release is a `vX.Y.Z` tag (SIGMA F_0018).
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ "main" ]
+  schedule:
+    # Weekly refresh (Mondays 06:00 UTC) so newly disclosed CVEs against the
+    # pinned dependency graph surface as Dependabot alerts without a push.
+    - cron: '0 6 * * 1'
+
+# Least privilege by default; the dependency-graph job elevates on its own.
+permissions:
+  contents: read
+
+env:
+  # Pinned so a CI run is reproducible. geckodriver is forward-compatible with
+  # Firefox 62+, so Firefox itself tracks `latest` — CI then exercises the
+  # browser developers actually have, and this pin needs no routine bumping.
+  GECKODRIVER_VERSION: '0.37.1'
+
+jobs:
+  # ── JVM suites + jsdom frontend render tests ────────────────────────────────
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    # Every action here is pinned by commit, its tag in a comment (SIGMA D_0081): a tag can
+    # be moved, a commit cannot, and Dependabot rewrites both together. `sbt checks`
+    # fails on a pin of any other shape (checkActionPins).
+    #
+    # Full history and tags: the version and the MiMa baseline are derived from
+    # git tags (SIGMA F_0018, SIGMA F_0019). A shallow clone has none, so MiMa would find no
+    # previous release and pass having compared nothing.
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        fetch-depth: 0
+    - name: Set up JDK 17
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+        cache: 'sbt'
+
+    # The runner image no longer ships sbt (`setup-java`'s `cache: 'sbt'` only
+    # caches ~/.sbt and ~/.ivy2, it does not install the launcher). Without this
+    # every job dies with `sbt: command not found`. Pinned by SHA, as every action is.
+    - name: Set up sbt
+      uses: sbt/setup-sbt@8feba82adc7f01ddcf8165b86f778bdb5b82cebc  # v1.5.7
+
+    # Node is NOT optional for `sbt test`, despite no Scala.js test running
+    # there: sbt's Scala.js support starts a JS environment to detect test
+    # frameworks in `hmi-frontend` before it checks whether any test exists, so
+    # a runner without Node fails with "failed to start node". This step used to
+    # be implicit — it worked only because the GitHub image preinstalls Node.
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+      with:
+        node-version: '22'
+        cache: 'npm'
+
+    # jsdom, the DOM implementation the frontend render tests run against.
+    # `npm ci` (not `npm install`) so the committed package-lock.json is
+    # honoured exactly and CI cannot drift from local.
+    - name: Install jsdom
+      run: npm ci
+
+    # The four steps below are `sbt ci` (build.sbt, SIGMA D_0091), split so the summary shows which
+    # layer failed. Change them together.
+    - name: Run JVM tests
+      run: sbt test
+
+    # Separate step from `sbt test` so the summary shows which layer failed.
+    # Under CI a missing jsdom fails this step rather than passing with no test (SIGMA F_0156).
+    - name: Run frontend render tests
+      run: sbt uiTest
+
+    # The repository guards (SIGMA F_0020): their own tests, then every guard of the
+    # `checks` alias (build.sbt). Until this step none of them ran in any
+    # pipeline — only when someone remembered.
+    - name: Run repository guards
+      run: sbt checks
+
+    # The library modules against the previous `vX.Y.Z` release (SIGMA F_0019). Until
+    # the first release tag there is no baseline, and the step says so and passes.
+    - name: Check binary compatibility
+      run: sbt mimaReportBinaryIssues
+
+  # ── Browser end-to-end tests ────────────────────────────────────────────────
+  # A separate job on purpose. These are the slowest and, as SIGMA §5.19 records, the
+  # most timing-fragile tests in the build; isolating them means a browser flake
+  # cannot mask or block the authoritative `sbt test` signal, and the two jobs
+  # run in parallel so wall-clock barely moves.
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+    - name: Set up JDK 17
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+        cache: 'sbt'
+
+    - name: Set up sbt   # see the build job for why this is required
+      uses: sbt/setup-sbt@8feba82adc7f01ddcf8165b86f778bdb5b82cebc  # v1.5.7
+
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+      with:
+        node-version: '22'
+
+    # Both binaries come straight from Mozilla rather than from a third-party
+    # setup action or a vendor CDN — the same provenance reasoning that chose
+    # this stack over Playwright (SIGMA §5.19). `tools/` and /usr/local/bin are where
+    # build.sbt's geckodriverPath / firefoxPath already probe, so nothing in the
+    # build needs a CI-specific branch.
+    - name: Install Firefox and geckodriver
+      run: |
+        set -euo pipefail
+
+        # Headless Firefox still needs these shared libraries. The GitHub image
+        # carries most; libdbus-glib is the one that is reliably absent.
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends libgtk-3-0 libdbus-glib-1-2 \
+          || sudo apt-get install -y --no-install-recommends libgtk-3-0t64 libdbus-glib-1-2
+
+        curl -fsSL -o /tmp/firefox.tar.xz \
+          "https://download.mozilla.org/?product=firefox-latest-ssl&os=linux64&lang=en-US"
+        sudo tar -xJf /tmp/firefox.tar.xz -C /opt
+        sudo ln -sf /opt/firefox/firefox /usr/local/bin/firefox
+        firefox --version
+
+        curl -fsSL -o /tmp/geckodriver.tar.gz \
+          "https://github.com/mozilla/geckodriver/releases/download/v${GECKODRIVER_VERSION}/geckodriver-v${GECKODRIVER_VERSION}-linux64.tar.gz"
+        mkdir -p tools
+        tar -xzf /tmp/geckodriver.tar.gz -C tools
+        chmod +x tools/geckodriver
+        ./tools/geckodriver --version
+
+    # Fails loudly if either binary is somehow not where the build looks,
+    # rather than letting e2eTest report "nothing to run" and pass green — the
+    # failure mode a soft gate is otherwise prone to in CI.
+    - name: Verify the browser toolchain is visible to the build
+      run: |
+        set -euo pipefail
+        # `print`, not `show`: it emits the bare value on its own line, so this
+        # can match exactly rather than grepping for "true" anywhere in sbt's
+        # output — which would also match an unrelated log line.
+        sbt -batch "print hmi/seleniumAvailable" | tee /tmp/sel.txt
+        grep -qx 'true' /tmp/sel.txt || {
+          echo "::error::seleniumAvailable is false — the build cannot see Firefox or geckodriver"
+          exit 1
+        }
+
+    - name: Run browser end-to-end tests
+      run: sbt e2eTest
+
+
+  dependency-graph:
+    # Submits the resolved dependency graph to GitHub's Dependency Submission
+    # API so Dependabot raises vulnerability alerts for new CVEs in the
+    # transitive tree (Milo / Netty / BouncyCastle / j2mod / uPickle / scala-xml).
+    # Skipped on pull requests: the API needs `contents: write`, which the
+    # GITHUB_TOKEN does not carry for fork PRs, and submissions belong on the
+    # trunk / schedule anyway.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        # The submitted graph carries the build's version, which sbt-dynver derives from the
+        # tags; a shallow clone has none and stamps 0.0.0+… (SIGMA D_0091).
+        fetch-depth: 0
+    - name: Set up JDK 17
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+        cache: 'sbt'
+
+    - name: Set up sbt   # see the build job for why this is required
+      uses: sbt/setup-sbt@8feba82adc7f01ddcf8165b86f778bdb5b82cebc  # v1.5.7
+    - name: Submit dependency graph
+      uses: scalacenter/sbt-dependency-submission@d84eef4c09e633bcf5f113bcad7fd5e9af1baee9  # v3.2.3

@@ -1,0 +1,529 @@
+{
+  "sigmaFormatVersion": 1,
+  "sigmaVersion": "0.0.0-M5.1",
+  "cells": [
+    {
+      "name": "cell_01",
+      "role": "New Project",
+      "units": [
+        {
+          "id": "U-01",
+          "role": "Unit",
+          "conditions": {
+            "byName": {
+              "PreparationTime": {
+                "$type": "Clock",
+                "period": {
+                  "millis": 1000
+                }
+              },
+              "Serving Time": {
+                "$type": "Clock",
+                "period": {
+                  "millis": 1000
+                }
+              },
+              "TempLow": {
+                "$type": "BelowThreshold",
+                "tag": "TT-01",
+                "threshold": {
+                  "$type": "Param",
+                  "ref": {
+                    "name": "Target Temperature"
+                  }
+                }
+              },
+              "Wave": {
+                "$type": "SquareWave",
+                "period": {
+                  "millis": 1000
+                },
+                "dutyCycle": 0.5
+              },
+              "Stirrable": {
+                "$type": "OverThreshold",
+                "tag": "W-01",
+                "threshold": {
+                  "$type": "Param",
+                  "ref": {
+                    "name": "Stirring Level"
+                  }
+                }
+              },
+              "Full": {
+                "$type": "Negate",
+                "inner": {
+                  "$type": "BelowThreshold",
+                  "tag": "W-01",
+                  "threshold": {
+                    "$type": "Param",
+                    "ref": {
+                      "name": "Max tank level"
+                    }
+                  }
+                }
+              },
+              "Heat On": {
+                "$type": "And",
+                "left": {
+                  "$type": "BelowThreshold",
+                  "tag": "TT-01",
+                  "threshold": {
+                    "$type": "Param",
+                    "ref": {
+                      "name": "Target Temperature"
+                    }
+                  }
+                },
+                "right": {
+                  "$type": "OverThreshold",
+                  "tag": "W-01",
+                  "threshold": {
+                    "$type": "Param",
+                    "ref": {
+                      "name": "Stirring Level"
+                    }
+                  }
+                }
+              },
+              "NotEmpty": {
+                "$type": "OverThreshold",
+                "tag": "W-01",
+                "threshold": {
+                  "$type": "Param",
+                  "ref": {
+                    "name": "Min tank level"
+                  }
+                }
+              },
+              "NotFull": {
+                "$type": "BelowThreshold",
+                "tag": "W-01",
+                "threshold": {
+                  "$type": "Param",
+                  "ref": {
+                    "name": "Max tank level"
+                  }
+                }
+              },
+              "Stirr_Pulse": {
+                "$type": "And",
+                "left": {
+                  "$type": "OverThreshold",
+                  "tag": "W-01",
+                  "threshold": {
+                    "$type": "Param",
+                    "ref": {
+                      "name": "Stirring Level"
+                    }
+                  }
+                },
+                "right": {
+                  "$type": "SquareWave",
+                  "period": {
+                    "millis": 1000
+                  },
+                  "dutyCycle": 0.5
+                }
+              }
+            },
+            "order": [
+              "Wave",
+              "NotFull",
+              "NotEmpty",
+              "Stirrable",
+              "Stirr_Pulse",
+              "TempLow",
+              "Heat On",
+              "Full",
+              "PreparationTime",
+              "Serving Time"
+            ]
+          },
+          "equipmentModules": [
+            {
+              "id": "EM-01",
+              "role": "tank",
+              "parameters": [
+                {
+                  "name": "Max tank level",
+                  "unit": "kg",
+                  "min": 0,
+                  "max": 100
+                },
+                {
+                  "name": "Min tank level",
+                  "unit": "kg",
+                  "min": 0,
+                  "max": 100
+                },
+                {
+                  "name": "Stirring Level",
+                  "unit": "kg",
+                  "min": 10,
+                  "max": 100
+                },
+                {
+                  "name": "Stirring Slow",
+                  "unit": "rpm",
+                  "min": 5,
+                  "max": 50
+                },
+                {
+                  "name": "Stirring Fast",
+                  "unit": "rpm",
+                  "min": 30,
+                  "max": 100
+                }
+              ],
+              "controlModules": [
+                {
+                  "cmType": "DO",
+                  "tag": "XV-01",
+                  "description": "Inlet Valve",
+                  "interlock": {
+                    "name": "__always_true__"
+                  }
+                },
+                {
+                  "cmType": "DO",
+                  "tag": "XV-02",
+                  "description": "Drain Valve",
+                  "interlock": {
+                    "name": "__always_true__"
+                  }
+                },
+                {
+                  "cmType": "DO",
+                  "tag": "XV-03",
+                  "description": "Outlet Valve",
+                  "interlock": {
+                    "name": "__always_true__"
+                  }
+                },
+                {
+                  "cmType": "AI",
+                  "tag": "W-01",
+                  "description": "Tank Level",
+                  "interlock": {
+                    "name": "__always_true__"
+                  }
+                },
+                {
+                  "cmType": "DO",
+                  "tag": "M-01",
+                  "description": "Start Mixer",
+                  "interlock": {
+                    "name": "__always_true__"
+                  }
+                },
+                {
+                  "cmType": "AO",
+                  "tag": "M-01_V",
+                  "description": "Mixer Speed",
+                  "interlock": {
+                    "name": "__always_true__"
+                  }
+                }
+              ],
+              "states": [
+                {
+                  "name": "Fill",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "M-01"
+                      },
+                      "action": "Stirr_Pulse"
+                    },
+                    {
+                      "target": {
+                        "tag": "XV-01"
+                      },
+                      "action": "NotFull"
+                    },
+                    {
+                      "target": {
+                        "tag": "M-01_V"
+                      },
+                      "action": "Stirring Slow"
+                    }
+                  ]
+                },
+                {
+                  "name": "Drain",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "M-01"
+                      },
+                      "action": "Stirrable"
+                    },
+                    {
+                      "target": {
+                        "tag": "XV-02"
+                      },
+                      "action": "NotEmpty"
+                    }
+                  ]
+                },
+                {
+                  "name": "Mixing",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "M-01"
+                      },
+                      "action": "Stirrable"
+                    },
+                    {
+                      "target": {
+                        "tag": "XV-01"
+                      },
+                      "action": "NotFull"
+                    },
+                    {
+                      "target": {
+                        "tag": "M-01_V"
+                      },
+                      "action": "Stirring Fast"
+                    }
+                  ]
+                },
+                {
+                  "name": "Serving",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "M-01"
+                      },
+                      "action": "Stirrable"
+                    },
+                    {
+                      "target": {
+                        "tag": "XV-01"
+                      },
+                      "action": "NotFull"
+                    },
+                    {
+                      "target": {
+                        "tag": "XV-03"
+                      },
+                      "action": "NotEmpty"
+                    },
+                    {
+                      "target": {
+                        "tag": "M-01_V"
+                      },
+                      "action": "Stirring Fast"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "EM-02",
+              "role": "Heater",
+              "parameters": [
+                {
+                  "name": "Target Temperature",
+                  "unit": "°C",
+                  "min": 30,
+                  "max": 80
+                }
+              ],
+              "controlModules": [
+                {
+                  "cmType": "AI",
+                  "tag": "TT-01",
+                  "description": "Tank Temperature",
+                  "interlock": {
+                    "name": "__always_true__"
+                  }
+                },
+                {
+                  "cmType": "DO",
+                  "tag": "H-01",
+                  "description": "Heater",
+                  "interlock": {
+                    "name": "__always_true__"
+                  }
+                }
+              ],
+              "states": [
+                {
+                  "name": "Heating",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "H-01"
+                      },
+                      "action": "Heat On"
+                    }
+                  ]
+                },
+                {
+                  "name": "Hold",
+                  "commands": []
+                }
+              ]
+            }
+          ],
+          "phases": {
+            "kind": "StateMachine",
+            "phases": [
+              {
+                "name": "fill",
+                "execute": {
+                  "$type": "machine",
+                  "subStatuses": [
+                    {
+                      "name": "Initial Filling",
+                      "assignments": [
+                        {
+                          "device": {
+                            "id": "EM-01"
+                          },
+                          "status": {
+                            "name": "Fill"
+                          }
+                        },
+                        {
+                          "device": {
+                            "id": "EM-02"
+                          },
+                          "status": {
+                            "name": "Heating"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "name": "Serving",
+                      "assignments": [
+                        {
+                          "device": {
+                            "id": "EM-01"
+                          },
+                          "status": {
+                            "name": "Fill"
+                          }
+                        },
+                        {
+                          "device": {
+                            "id": "EM-02"
+                          },
+                          "status": {
+                            "name": "Heating"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "name": "Drain",
+                      "assignments": [
+                        {
+                          "device": {
+                            "id": "EM-01"
+                          },
+                          "status": {
+                            "name": "Drain"
+                          }
+                        },
+                        {
+                          "device": {
+                            "id": "EM-02"
+                          },
+                          "status": {
+                            "name": "Hold"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "name": "Preparing",
+                      "assignments": [
+                        {
+                          "device": {
+                            "id": "EM-01"
+                          },
+                          "status": {
+                            "name": "Mixing"
+                          }
+                        },
+                        {
+                          "device": {
+                            "id": "EM-02"
+                          },
+                          "status": {
+                            "name": "Heating"
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "transitions": [
+                    {
+                      "condition": {
+                        "name": "Full"
+                      },
+                      "target": {
+                        "$type": "subStatus",
+                        "name": "Preparing"
+                      }
+                    },
+                    {
+                      "condition": {
+                        "name": "PreparationTime"
+                      },
+                      "target": {
+                        "$type": "subStatus",
+                        "name": "Serving"
+                      }
+                    },
+                    {
+                      "condition": {
+                        "name": "Serving Time"
+                      },
+                      "target": {
+                        "$type": "subStatus",
+                        "name": "Drain"
+                      }
+                    }
+                  ]
+                },
+                "aborting": [],
+                "starting": [
+                  {
+                    "device": {
+                      "id": "EM-01"
+                    },
+                    "status": {
+                      "name": "Fill"
+                    }
+                  },
+                  {
+                    "device": {
+                      "id": "EM-02"
+                    },
+                    "status": {
+                      "name": "Hold"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "Drain",
+                "execute": [],
+                "aborting": []
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "classes": {},
+  "platform": null,
+  "binding": null
+}

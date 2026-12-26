@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SIGMA HMI</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: monospace; font-size: 13px; background: #1e1e1e; color: #d4d4d4; height: 100vh; display: flex; flex-direction: column; }
+
+    /* ══ BASE (M29.3 / M29.4) ══════════════════════════════════════════════════
+       Deliberately first in the file so every rule below can still override it.
+
+       These exist because 55 of the 141 classes the views use had no rule at all
+       — including eight of the eleven tables and every in-table input, which is
+       why the parameter and grammar fields rendered as white boxes on a dark
+       page. Styling was being added per feature, so each new table started from
+       the browser default and only the ones someone happened to look at got
+       fixed. Element selectors and a shared class list stop that recurring:
+       a new table is styled by existing here, not by being remembered.
+       `CssCoverageSpec` fails the build if a class is used with no rule. */
+
+    /* ── surface scale ──
+       page #1e1e1e → card #252526 → nested card #2d2d2d. Depth reads from
+       surface, not from a hairline: `.em-block` used to be #1e1e1e on a #1e1e1e
+       panel separated by a 1px #3c3c3c border, which is why EM boundaries were
+       invisible (SIGMA §5.22). Density stays high — the gain is contrast, not padding. */
+    .status-section, .grammar-section, .timer-panel, .transitions-panel,
+    .binding-block, .machine-matrix-wrap {
+      background: #252526; border: 1px solid #3c3c3c; padding: 8px; margin: 8px 0; }
+    .em-block { background: #252526; border: 1px solid #4a4a4c; padding: 8px; margin: 8px 0; }
+    /* Nested one step further in, so an inner EM reads as inside its parent. */
+    .em-block .em-block, .em-block .status-section, .em-block .grammar-section,
+    .em-block .machine-matrix-wrap { background: #2d2d2d; }
+
+    /* ── type scale ──
+       Workspace title → section header → field label differed by 2px and a hue,
+       so heading level did not read. They now differ in size *and* weight *and*
+       the space above them. */
+    h3.section-title { font-size: 15px; font-weight: bold; color: #9cdcfe;
+                       letter-spacing: .3px; margin: 14px 0 5px; }
+    h4.section-sub   { font-size: 12px; font-weight: bold; color: #4ec9b0;
+                       text-transform: uppercase; letter-spacing: .8px; margin: 10px 0 4px; }
+    .label, .form-label { font-weight: normal; }
+    /* Foldable workspace sections (M29.5). The count sits in the header so a
+       collapsed section still says how much is inside — collapsing an empty
+       section by default only helps if you can still see it is empty. */
+    .section { margin-bottom: 4px; }
+    .section-label { cursor: pointer; user-select: none; }
+    .section-count { color: #6f8fa8; font-size: 10px; font-weight: normal;
+                     text-transform: none; letter-spacing: 0; margin-left: 6px; }
+    .section-body.folded { display: none; }
+    .section-title .fold-toggle, .section-sub .fold-toggle { margin-right: 4px; }
+
+    /* ── tables ──
+       One list rather than one rule per feature. Eight of these had no rule at
+       all and rendered as unstyled browser tables inside a dark theme. */
+    .status-table, .cm-table, .cond-table, .grammar-table, .param-table,
+    .slot-table, .timer-table, .trans-table, .binding-table, .machine-matrix,
+    .config-table {
+      border-collapse: collapse; width: 100%; font-size: 12px; }
+    .status-table th, .cm-table th, .cond-table th, .grammar-table th, .param-table th,
+    .slot-table th, .timer-table th, .trans-table th, .binding-table th, .machine-matrix th,
+    .config-table th {
+      background: #2d2d2d; color: #9cdcfe; border: 1px solid #3c3c3c;
+      padding: 3px 8px; text-align: left; font-weight: bold; }
+    .status-table td, .cm-table td, .cond-table td, .grammar-table td, .param-table td,
+    .slot-table td, .timer-table td, .trans-table td, .binding-table td, .machine-matrix td,
+    .config-table td {
+      border: 1px solid #3c3c3c; padding: 1px 6px; }
+
+    /* ── form controls ──
+       Element selectors, so a control added to any table is themed by default.
+       Previously only three input classes had rules and the rest inherited the
+       browser's white-on-white. */
+    .detail-panel input, .detail-panel select, .detail-panel textarea,
+    .inspector input, .inspector select, .inspector textarea,
+    .tree-panel input, .tree-panel select {
+      background: #3c3c3c; color: #d4d4d4; border: 1px solid #555;
+      padding: 1px 4px; font-size: 11px; font-family: monospace; }
+    .detail-panel input:focus, .detail-panel select:focus,
+    .inspector input:focus, .inspector select:focus {
+      outline: 1px solid #007acc; border-color: #007acc; }
+    /* Checkboxes are the exception: theming the box hides the tick. */
+    .detail-panel input[type="checkbox"], .inspector input[type="checkbox"] {
+      background: none; border: none; padding: 0; }
+    /* Table-embedded fields fill their cell rather than sitting in it. */
+    .grammar-cell, .param-input, .force-input, .binding-input { width: 100%; }
+    /* ...except the ones whose content is short, which would otherwise stretch a
+       three-character unit across half the row. */
+    .param-unit { width: 70px; }
+    .param-num  { width: 80px; }
+    /* SIGMA F_0014 — a Bool's start is off/on, a Str's a text; neither has a range to show. */
+    .param-bool { width: 80px; }
+    .param-text { width: 160px; }
+    .param-none { color: #858585; text-align: center; }
+    .param-kind { color: #858585; font-size: 11px; }
+    .assign-class-sel, .pid-em-sel { width: auto; min-width: 120px; }
+
+    /* ── toolbar ── */
+    .toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: #252526; border-bottom: 1px solid #3c3c3c; flex-shrink: 0; }
+    .app-logo { height: 26px; width: 26px; flex-shrink: 0; display: block; }
+    .app-title { color: #9cdcfe; font-weight: bold; font-size: 15px; margin-right: 8px; }
+    .btn { background: #0e639c; color: #fff; border: none; padding: 5px 12px; cursor: pointer; font-size: 12px; }
+    .btn:hover { background: #1177bb; }
+    .btn-save { background: #16825d; }
+    .btn-save:hover { background: #1a9a6e; }
+    .btn-gen  { background: #6b3fa0; }
+    .btn-gen:hover { background: #7c4fb8; }
+    .btn-sm   { background: #3a3d41; padding: 3px 8px; font-size: 11px; }
+    .btn-sm:hover { background: #4a4d51; }
+    .btn-del  { background: #a12720; padding: 2px 6px; font-size: 11px; }
+    .btn-del:hover { background: #c0392b; }
+    .btn-add  { background: #16825d; padding: 3px 8px; font-size: 11px; }
+    .btn-add:hover { background: #1a9a6e; }
+    .btn-icon { background: transparent; border: none; color: #888; cursor: pointer; padding: 2px 4px; font-size: 13px; }
+    .btn-icon:hover { color: #9cdcfe; }
+    .btn-dismiss { background: transparent; border: none; color: #888; cursor: pointer; padding: 0 4px; margin-left: 8px; }
+    .hidden-file { display: none; }
+    .platform-sel { background: #3c3c3c; color: #d4d4d4; border: 1px solid #555; padding: 4px 6px; font-size: 12px; }
+
+    /* ── inline form help (M35.13) ──
+       The expression editor refers to conditions by name, so the names in scope
+       and the operator list sit under the field rather than in documentation. */
+    .form-hint { color: #7a8b99; font-size: 10px; margin: 2px 0 6px; line-height: 1.5; }
+
+    /* ── modal dialogs (M34.6) ──
+       New Project and the missing-model choice. Fixed rather than absolute so
+       the backdrop covers the page regardless of where it is mounted. */
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 100;
+                      display: flex; align-items: center; justify-content: center; }
+    .modal-card { background: #252526; border: 1px solid #4a4a4c; min-width: 420px;
+                  max-width: 640px; padding: 14px 16px; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
+    .modal-title { color: #9cdcfe; font-weight: bold; font-size: 14px; margin-bottom: 10px; }
+    .dialog-note { color: #a0a0a0; font-size: 11px; margin-bottom: 10px; }
+    .dialog-field { margin-bottom: 10px; display: flex; flex-direction: column; gap: 3px; }
+    .dialog-input { background: #3c3c3c; color: #d4d4d4; border: 1px solid #555;
+                    padding: 4px 6px; font-size: 12px; font-family: monospace; width: 100%; }
+    .dialog-input:focus { outline: 1px solid #007acc; border-color: #007acc; }
+    /* Reserves its line even when empty, so the buttons do not jump as the user types. */
+    .dialog-preview { color: #4ec9b0; font-size: 11px; min-height: 15px; margin-bottom: 10px; }
+    .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+    /* ── toolbar dropdown (M34.7) ── */
+    .menu-wrap { position: relative; display: inline-block; }
+    .menu-pop { position: absolute; top: 100%; left: 0; z-index: 50; background: #252526;
+                border: 1px solid #4a4a4c; min-width: 220px; display: flex; flex-direction: column;
+                box-shadow: 0 4px 12px rgba(0,0,0,.4); }
+    .menu-item { background: none; border: none; color: #d4d4d4; text-align: left;
+                 padding: 6px 12px; font-size: 12px; font-family: monospace; cursor: pointer; }
+    .menu-item:hover { background: #0e639c; color: #fff; }
+    .btn-open { background: #3a3d41; }
+    .btn-open:hover { background: #4a4d51; }
+    .btn-saveas { background: #16825d; }
+    .btn-saveas:hover { background: #1a9a6e; }
+
+    /* ── origin banner (M34.4) ──
+       A state, not a notification: no dismiss, and amber rather than red because
+       an imported project is fine to work in — it just cannot store anything
+       beside the model until it is saved. */
+    .origin-banner { background: #3a2f10; color: #d7ba7d; padding: 5px 16px; display: flex;
+                     align-items: center; gap: 10px; font-size: 12px; flex-shrink: 0;
+                     border-bottom: 1px solid #5a4a1a; }
+    .origin-hint { color: #a08a5a; font-style: italic; }
+    /* SIGMA F_0202 — no AIACE contract behind a project's CM_AC: a fact about the installation,
+       shaped as the origin banner. */
+    .contract-banner { background: #3a2f10; color: #d7ba7d; padding: 5px 16px; font-size: 12px;
+                       flex-shrink: 0; border-bottom: 1px solid #5a4a1a; }
+
+    /* ── error banner ── */
+    .error-banner { background: #5a1010; color: #f88; padding: 6px 16px; display: flex; align-items: center; font-size: 12px; flex-shrink: 0; }
+
+    /* ── main area ── */
+    .main-area { display: flex; flex: 1; overflow: hidden; }
+
+    /* ── tree panel ── */
+    .tree-panel { width: 220px; flex-shrink: 0; background: #252526; border-right: 1px solid #3c3c3c; overflow-y: auto; padding: 0; }
+
+    /* ── navigator regions (M30.1) ──
+       Depth reads from surface, not from a hairline: the region header sits a
+       step above the panel and the body a step below it, so PLANT / CLASSES /
+       LIBRARY are told apart at a glance rather than by reading four labels. */
+    .nav-region { border-bottom: 2px solid #1a1a1b; }
+    .nav-region:last-child { border-bottom: none; }
+    .nav-region-head { display: flex; align-items: center; gap: 4px; padding: 6px 10px;
+                       background: #2d2d2e; border-bottom: 1px solid #3c3c3c;
+                       position: sticky; top: 0; z-index: 1; cursor: pointer; }
+    .nav-region-head:hover { background: #333335; }
+    .nav-region-title { flex: 1; color: #9cdcfe; font-size: 11px; font-weight: bold;
+                        text-transform: uppercase; letter-spacing: 1.2px; user-select: none; }
+    .nav-region-body { padding: 6px 0 10px; background: #252526; }
+    .nav-region-body.folded { display: none; }
+    /* Kind label inside CLASSES — a rank below a region header, because a unit
+       class and a cell class are the same kind of thing. */
+    .nav-sub-head { color: #6f8fa8; font-size: 10px; text-transform: uppercase;
+                    letter-spacing: 1px; padding: 6px 12px 2px; }
+    .fold-toggle { color: #888; cursor: pointer; font-size: 10px; width: 10px; user-select: none; }
+    .nav-region-head:hover .fold-toggle { color: #9cdcfe; }
+    .tree-cell { display: flex; align-items: center; padding: 4px 8px 2px 12px; color: #4ec9b0; font-weight: bold; font-size: 12px; }
+    .tree-cell-name { flex: 1; }
+    .tree-unit { padding: 4px 12px 4px 24px; cursor: pointer; color: #b5b5b5; border-left: 2px solid transparent; }
+    .tree-unit:hover { background: #2a2d2e; color: #d4d4d4; }
+    .tree-unit.selected { background: #094771; color: #fff; border-left-color: #007acc; }
+    .tree-em { padding: 2px 8px 2px 36px; cursor: pointer; color: #9cdcfe; font-size: 11px; }
+    .tree-em-label:hover { color: #fff; }
+    .tree-inner-em { padding: 2px 8px 2px 48px; cursor: pointer; color: #ce9178; font-size: 11px; }
+    .tree-inner-em-label:hover { color: #fff; }
+    .loading { padding: 12px; color: #888; }
+    .empty-detail { display: flex; align-items: center; justify-content: center; height: 100%; color: #555; font-size: 14px; }
+
+    /* ── workspace column (M31) ──
+       The workspace and the pinned P&ID share one column, stacked. The split is
+       vertical rather than a third column because a P&ID is a wide landscape
+       drawing and the narrow pane a fourth column would leave is unreadable. */
+    .workspace-split { flex: 1; display: flex; flex-direction: column;
+                       min-width: 0; overflow: hidden; }
+    .pid-pane { flex: 0 0 45%; border-top: 2px solid #3c3c3c; background: #1e1e1e;
+                overflow: auto; min-height: 0; }
+
+    /* ── detail panel ── */
+    .detail-panel { flex: 1; overflow-y: auto; padding: 16px; min-width: 0; min-height: 0; }
+
+    /* ── breadcrumb (M31.2) ──
+       Once a workspace shows one layer, the way back up has to be visible, or
+       splitting the page trades a long scroll for being lost. */
+    .breadcrumb { display: flex; align-items: center; gap: 6px; font-size: 11px;
+                  color: #888; margin-bottom: 8px; }
+    .crumb-sep { color: #555; }
+    .crumb-current { color: #d4d4d4; }
+    /* The unit's EM list and the cell's unit list: an index, not the thing. */
+    .em-list-table { border-collapse: collapse; width: 100%; font-size: 12px; }
+    .em-list-table th { background: #2d2d2d; color: #9cdcfe; border: 1px solid #3c3c3c;
+                        padding: 3px 8px; text-align: left; font-weight: bold; }
+    .em-list-table td { border: 1px solid #3c3c3c; padding: 1px 6px; }
+    .tree-em.selected, .tree-inner-em.selected { background: #094771; color: #fff; }
+
+    /* ── inspector column (M30.4) ──
+       Always present, fixed width: a column that appeared on selection would
+       resize the workspace every time, which is the reflow this replaces. */
+    /* 360px, not 300: the CM config table is five columns wide and a 300px column
+       clipped "Default" and the reset button off the right edge (seen in a
+       screenshot, not guessed). The table below is also tightened for this
+       column rather than the table being allowed to overflow. */
+    .inspector { width: 360px; flex-shrink: 0; background: #252526;
+                 border-left: 1px solid #3c3c3c; overflow-y: auto; }
+    .inspector .config-table { font-size: 11px; }
+    .inspector .config-table th,
+    .inspector .config-table td { padding: 3px 4px; }
+    .inspector .config-num-input { width: 60px; }
+    .inspector-head { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px;
+                      background: #2d2d2e; border-bottom: 1px solid #3c3c3c;
+                      position: sticky; top: 0; z-index: 1; }
+    .inspector-title { color: #9cdcfe; font-size: 13px; font-weight: bold; }
+    .inspector-sub { color: #888; font-size: 11px; margin-top: 2px; }
+    .inspector-head > div:first-child { flex: 1; min-width: 0; }
+    .inspector .config-table { margin: 8px; width: calc(100% - 16px); }
+    .inspector-empty { padding: 16px 12px; color: #555; font-size: 12px; }
+    /* SIGMA F_0095 — a CM_AC's members as cards of labelled fields: an output has nine values,
+       which no table fits in this column. */
+    .ac-editor { padding: 4px 8px; font-size: 11px; }
+    .ac-identity { color: #888; font-family: monospace; margin: 4px 0 8px; word-break: break-all; }
+    .ac-section { display: flex; align-items: center; justify-content: space-between;
+                  color: #9cdcfe; margin: 10px 0 4px; }
+    .ac-member { display: grid; grid-template-columns: 110px 1fr; gap: 3px 6px; align-items: center;
+                 border: 1px solid #3c3c3c; padding: 6px; margin-bottom: 6px; }
+    .ac-member .form-input { width: 100%; box-sizing: border-box; }
+    .ac-member .ac-remove { justify-self: end; }
+    /* An ACA's label opens its description for editing. */
+    .aca-row .tree-unit-label { cursor: pointer; }
+
+    /* ── create-forms in the inspector (M30.6) ──
+       Labelled rows rather than a line of bare placeholders: an inline form had
+       to stay one row wide, so every field was a placeholder-only input and the
+       reader had to guess which was which. */
+    .create-panel { padding: 10px; }
+    .form-field { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .form-label { color: #888; font-size: 11px; width: 88px; flex-shrink: 0; text-align: right; }
+    .form-input { flex: 1; min-width: 0; background: #3c3c3c; color: #d4d4d4;
+                  border: 1px solid #555; padding: 3px 6px; font-size: 11px; font-family: monospace; }
+    .form-input:focus { outline: 1px solid #007acc; border-color: #007acc; }
+    .form-actions { display: flex; gap: 6px; margin-top: 10px; padding-top: 8px;
+                    border-top: 1px solid #3c3c3c; }
+    .btn-section-add { font-size: 14px; margin-left: 6px; vertical-align: middle; }
+
+    /* ── the remainder of the M29.3 sweep ──
+       Everything below was referenced by a view and had no rule. Grouped by what
+       it is rather than by which feature added it, which is how the gap opened
+       in the first place. */
+
+    /* app shell + toolbar variants */
+    /* Both wrappers between <body> and the shell must vanish from layout, or the
+       flex column stops at the first one. Only .sigma-app used to: #sigma-app,
+       the mount point below, stayed a plain block, so .main-area's flex: 1 meant
+       nothing and its height was simply its content. Pinning the P&ID added
+       content, the page outgrew the viewport, and the document scrollbar took
+       17 px from the workspace (SIGMA F_0032; measured 855 px of main-area in an
+       815 px viewport). */
+    #sigma-app, .sigma-app { display: contents; }
+    .btn-new { background: #0e639c; }
+    .btn-pid { background: #3a3d41; }
+    .btn-pid:hover { background: #4a4d51; }
+    .btn-pid.active { background: #0e639c; }
+    .cm-row:hover td { background: #2a2d2e; }
+    /* A forced tag is a latched override, not a reading: it has to look unlike
+       every other row (§ the M12 force column). */
+    .cm-row.forced td { background: #2a2320; border-color: #5a3a1a; }
+    /* A class-bound unit takes its structure from elsewhere; the navigator is the
+       only place that distinction is visible. */
+    .tree-unit.class-bound { border-left: 2px solid #6b4fa0; }
+    .btn-saveas { background: #16825d; }
+    .btn-saveas:hover { background: #1a9a6e; }
+
+    /* the M23 machine matrix */
+    .machine-matrix-wrap { overflow-x: auto; }
+    .matrix-corner { color: #888 !important; font-weight: normal !important; }
+    .matrix-em-cell { color: #4ec9b0; white-space: nowrap; }
+    .matrix-state-cell { padding: 2px 4px; }
+    .matrix-sub-header, .matrix-add-col { white-space: nowrap; }
+    .sub-header-label { display: flex; align-items: center; gap: 2px; }
+    .rename-sub-wrap, .add-sub-wrap { display: flex; align-items: center; gap: 2px; }
+    .rename-sub-input, .add-sub-input { width: 90px; }
+
+    /* phase slot chrome */
+    .slot-kind-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .slot-kind-badge { background: #3a3d41; color: #d7ba7d; font-size: 11px;
+                       padding: 2px 8px; letter-spacing: .5px; }
+    .transitions-toggle { display: flex; align-items: center; gap: 4px; margin-top: 10px; }
+
+    /* grammar matrix */
+    .grammar-cell { font-family: monospace; }
+    .force-cell { padding: 2px 4px !important; }
+    .btn-force-clear { color: #b5651d; }
+
+    /* class / binding views */
+    /* The per-instance wiring section of a bound unit (1.24f2). Separated from the
+       structural sections above it, which are the class's and shared. */
+    .bindings { margin-top: 14px; border-top: 1px solid #3c3c3c; padding-top: 10px; }
+    .binding-block { margin: 10px 0; }
+    .assign-class-row { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
+    /* SIGMA F_0048 — which controller a cell or unit runs on, in its header. */
+    .controller-picker { display: inline-flex; align-items: center; gap: 4px; }
+    .save-lib-form { display: flex; align-items: center; gap: 6px; }
+    .add-slot-row { margin-top: 8px; }
+    .tree-unit-label { cursor: pointer; }
+
+    /* P&ID tab (M21) */
+    .pid-tab { flex: 1; display: flex; flex-direction: column; overflow: auto; padding: 12px; min-width: 0; }
+    .pid-controls { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .pid-canvas { position: relative; display: inline-block; background: #252526;
+                  border: 1px solid #3c3c3c; }
+    .pid-img { display: block; max-width: 100%; }
+    .pid-placeholder { color: #555; font-style: italic; padding: 40px; text-align: center; }
+    .pid-hint { color: #888; font-size: 11px; font-style: italic; }
+    /* Which phase state the overlays are showing (M33.3). */
+    .pid-state-sel { display: inline-flex; align-items: center; gap: 4px; }
+    .unit-detail { max-width: 900px; }
+    .unit-header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #3c3c3c; }
+
+    /* ── template vs instance (M30.3) ──
+       A class workspace and an instance workspace were the same markup with a
+       different title word. The accent is ambient because the mistake it guards
+       against — editing the template believing it is the instance — is silent
+       and reaches every instance. Amber is used nowhere else in the editor. */
+    .unit-detail.template .unit-header { border-bottom: 2px solid #b5851d; }
+    /* A bound instance is neither a template nor a free-standing unit: muted
+       rather than amber, so the accent still means "this is the template". */
+    .unit-detail.bound .unit-header { border-bottom: 2px solid #3a3d41; }
+    .template-chip { background: #b5851d; color: #1e1e1e; font-size: 10px; font-weight: bold;
+                     letter-spacing: 1px; padding: 2px 6px; flex-shrink: 0; }
+    .tree-unit.is-class { border-left: 2px solid #b5851d; }
+    .tree-unit.is-class.selected { border-left-color: #e0a030; }
+    .class-badge { background: #3a3d41; color: #d7ba7d; font-size: 11px; padding: 2px 6px; flex-shrink: 0; }
+    /* A slot tag is a placeholder ($level), not an instrument tag — coloured so
+       the difference is visible without reading the column header (M30.2). */
+    .slot-tag { color: #ce9178; }
+    .link-like { color: #9cdcfe; cursor: pointer; text-decoration: underline dotted; }
+    .link-like:hover { color: #fff; }
+    .class-info { color: #888; font-size: 12px; font-style: italic; margin: 6px 0 12px; }
+    .section-title { color: #9cdcfe; font-size: 14px; font-weight: bold; }
+    .desc-input { background: #3c3c3c; color: #d4d4d4; border: 1px solid #555; padding: 4px 6px; font-size: 12px; width: 200px; }
+    .desc-input:focus { outline: 1px solid #007acc; border-color: #007acc; }
+
+    /* ── phase / state selectors ── */
+    .phase-sel-row, .state-sel-row { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
+    .label { color: #888; font-size: 11px; min-width: 50px; }
+    .tab { background: #3c3c3c; color: #b5b5b5; border: 1px solid #555; padding: 3px 10px; cursor: pointer; font-size: 11px; }
+    .tab:hover { background: #4a4d51; }
+    .tab.active { background: #094771; color: #9cdcfe; border-color: #007acc; }
+
+    /* ── status table ── */
+    .status-section { margin: 12px 0 16px; background: #252526; border: 1px solid #3c3c3c; padding: 10px; }
+    .section-sub { color: #4ec9b0; font-size: 12px; margin-bottom: 8px; }
+    .empty-msg { color: #555; font-style: italic; font-size: 12px; }
+    .status-table, .cm-table { border-collapse: collapse; width: 100%; font-size: 12px; }
+    .status-table th, .cm-table th { background: #2d2d2d; color: #9cdcfe; border: 1px solid #3c3c3c; padding: 5px 10px; text-align: left; }
+    .status-table td, .cm-table td { border: 1px solid #3c3c3c; padding: 4px 8px; }
+    .status-table select { background: #3c3c3c; color: #d4d4d4; border: 1px solid #555; padding: 2px 4px; font-size: 11px; }
+
+    /* ── EM blocks ── */
+    h3.section-title { margin: 16px 0 8px; }
+    .em-block { border: 1px solid #3c3c3c; padding: 10px; margin: 8px 0; background: #1e1e1e; }
+    .em-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .em-id { color: #4ec9b0; font-weight: bold; font-size: 13px; }
+
+    /* ── move report (M41.6) ── */
+    /* Not styled as an error: the move succeeded, and what it could not carry is
+       information the operator has to act on rather than a failure to dismiss. */
+    .move-banner {
+      background: #2a2a1a; border-left: 3px solid #d7ba7d; color: #d7d7c0;
+      padding: 6px 10px; margin: 4px 8px; font-size: 12px; position: relative;
+    }
+    .move-banner-head { font-weight: bold; }
+    .move-note-list { margin: 4px 0 0 0; padding-left: 18px; }
+    .move-note { margin: 2px 0; }
+    .btn-move { color: #9cdcfe; font-size: 13px; margin-right: 4px; }
+
+    /* ── EM class binding (M40.8) ── */
+    .em-class-badge {
+      font-size: 11px; padding: 1px 6px; border-radius: 3px;
+      background: #2d4a2d; color: #9ccc9c; white-space: nowrap;
+    }
+    .em-class-badge.is-inline { background: #333; color: #999; }
+    h4.section-sub { color: #4ec9b0; font-size: 12px; margin-bottom: 6px; }
+
+    /* ── CM table ── */
+    .cm-table { margin: 6px 0; }
+    tr.cm-row-selected td { background: #0d2a40; }
+    .btn-config { font-size: 13px; margin-right: 4px; }
+    .btn-config-active { color: #9cdcfe !important; }
+
+    /* ── CM config panel (M25.6) ── */
+    .config-table { border-collapse: collapse; width: 100%; font-size: 12px; }
+    .config-table th { background: #1a2a3a; color: #9cdcfe; border: 1px solid #2a4a6a; padding: 4px 8px; text-align: left; }
+    .config-table td { border: 1px solid #2a4a6a; padding: 3px 6px; }
+    .config-row.config-modified { background: #1a2010; }
+    .config-type { color: #888; font-size: 11px; }
+    .config-default { color: #666; font-size: 11px; }
+    .config-num-input { background: #2d2d2d; color: #d4d4d4; border: 1px solid #555; padding: 2px 4px; font-size: 11px; width: 90px; }
+    /* SIGMA F_0010 — a text field is a choice of what it names; it sits above the numeric table. */
+    .config-text-table { margin-bottom: 8px; }
+    .config-text-input { background: #2d2d2d; color: #d4d4d4; border: 1px solid #555; padding: 2px 4px; font-size: 11px; max-width: 160px; }
+    /* SIGMA F_0010 — an accumulator's trigger or source, chosen when it is added. */
+    .cm-text-choice { min-width: 120px; }
+
+    /* ── add CM form ── */
+
+    /* ── inline create form (cell / unit / EM), 2.10 ── */
+    .create-form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+                   margin: 6px 0; padding: 6px 8px; background: #252526; border: 1px solid #3c3c3c; }
+    .create-id, .create-role, .create-class {
+      background: #3c3c3c; color: #d4d4d4; border: 1px solid #555; padding: 3px 6px; font-size: 11px; }
+    .create-id, .create-role { width: 110px; }
+    .create-id:focus, .create-role:focus { outline: 1px solid #007acc; border-color: #007acc; }
+    .create-note { color: #888; font-size: 10px; font-style: italic; }
+
+    /* ── reverse-import reconciliation (M39.6) ──
+       Deliberately the same visual language as the address-list import: the two
+       are the same act, and a second style would imply otherwise. */
+    .reconcile-panel { background: #252526; border: 1px solid #3c3c3c;
+                       padding: 8px; margin: 8px 0; }
+    .reconcile-preview { margin-top: 8px; }
+    .reconcile-head { color: #9cdcfe; font-size: 12px; font-weight: bold; margin-bottom: 6px; }
+
+    /* ── simulation panel (M38) ──
+       Dense and below the tables it is used to debug, so a fix and its effect
+       stay on one screen. */
+    .sim-panel-detail { margin: 10px 0; }
+    .sim-readout { display: flex; gap: 14px; flex-wrap: wrap; margin: 6px 0; }
+    .sim-readout-item { display: inline-flex; align-items: center; gap: 4px; }
+    .sim-readout-value { color: #4ec9b0; font-weight: bold; font-size: 12px; }
+    .sim-clock-controls { display: flex; gap: 6px; margin: 6px 0; }
+    /* M42.12 — the mode selector sits with the run, since a mode change is
+       refused mid-sequence and is therefore a property of the run's state. */
+    .sim-mode-select { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
+    /* Amber like the reload banner, for the same reason: a refused command is
+       something to act on, not a fault. A mode guard refuses by design. */
+    .sim-refusal { background: #3a2f10; color: #d7ba7d; padding: 4px 10px; margin: 6px 0;
+                   font-size: 12px; border: 1px solid #5a4a1a; }
+    /* A scan that threw (SIGMA F_0121): a fault, not a refusal, so it reads red. */
+    .sim-scan-failure { background: #3a1a1a; color: #f48771; border-color: #6a2a2a; }
+    /* A poll that did not answer (SIGMA F_0155): the status below is the last one received. */
+    .sim-stale { background: #3a1a1a; color: #f48771; padding: 4px 10px; margin: 6px 0;
+                 font-size: 12px; border: 1px solid #6a2a2a; }
+    .sim-activations, .sim-conditions, .sim-timeline, .sim-record { margin: 8px 0; }
+    .sim-record { display: flex; gap: 6px; align-items: center; }
+    /* SIGMA F_0004 step 6 — the run's parameter values, each with the range a new one must respect. */
+    .sim-params { margin: 8px 0; }
+    .sim-param-range { color: #858585; font-size: 11px; }
+    .sim-param-input { width: 90px; }
+    /* SIGMA F_0056 — signals from another cell's controller, set here as injections. */
+    .sim-received { margin: 8px 0; }
+    .sim-received-row td:first-child { font-family: monospace; color: #9cdcfe; }
+    .sim-received-input { width: 90px; }
+    /* SIGMA F_0097 — each CM_AC's faceplate: framed, the frame green while the ACA drives the outputs;
+       an action from the ACA's page in the refusal's amber. */
+    .sim-controllers { margin: 8px 0; }
+    .sim-ac { border: 1px solid #3c3c3c; padding: 4px 8px; margin: 6px 0; }
+    .sim-ac-active { border-color: #4ec9b0; }
+    .sim-ac-models, .sim-ac-requests { margin: 4px 0; }
+    .sim-ac-event { margin: 4px 0; font-size: 12px; }
+    .sim-ac-page { font-weight: bold; }
+    .sim-ac-faults { margin: 4px 0; }
+
+    /* ── controllers and interfaces in the inspector (SIGMA F_0056) ──
+       The same labelled rows as the create-forms; the member tree is the producer's
+       signals, indented by depth, a unit and a module selectable as a group. */
+    .controller-inspector, .interface-inspector { padding: 10px; }
+    .inspector-section { color: #9cdcfe; font-size: 11px; font-weight: bold; margin: 12px 0 6px;
+                         padding-top: 6px; border-top: 1px solid #3c3c3c; }
+    .controller-id { text-transform: uppercase; }
+    .iface-num { max-width: 90px; }
+    /* SIGMA F_0061 — the mechanism, who initiates it, and Modbus's word order. */
+    .iface-protocol, .iface-initiator, .iface-word-order { max-width: 220px; }
+    .iface-consumer { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; font-size: 11px; }
+    .iface-carries { color: #888; font-size: 11px; margin: 6px 0; }
+    .iface-actions { justify-content: flex-start; }
+    .member-tree { max-height: 320px; overflow-y: auto; border: 1px solid #3c3c3c; padding: 4px; background: #252526; }
+    .member-row { display: flex; align-items: center; gap: 6px; font-size: 11px; font-family: monospace; }
+    .member-unit { color: #9cdcfe; font-weight: bold; }
+    .member-em { color: #4ec9b0; }
+    .member-signal { color: #d4d4d4; }
+    /* SIGMA F_0074 — the states an EM's states put its direct children in. */
+    .child-state-section { margin-top: 10px; }
+    .child-state-table td { vertical-align: top; }
+    .child-state-cell { min-width: 110px; }
+    .child-state-sel { max-width: 160px; }
+    /* SIGMA F_0109 — what a controller's OPC UA security is when its fields are unset. */
+    .opcua-security-defaults { color: #888; font-size: 11px; margin: 4px 0; }
+    /* SIGMA F_0066 — the controller's SCADA blocks: derived, read-only, a node id per member. */
+    .scada-ns { color: #888; font-size: 11px; margin: 4px 0; font-family: monospace; }
+    .scada-block { margin: 6px 0; }
+    .scada-block-name { color: #4ec9b0; font-size: 11px; font-weight: bold; margin: 4px 0; }
+    .scada-members { max-height: 240px; overflow-y: auto; display: block; }
+    .scada-members code { color: #ce9178; font-size: 11px; }
+    /* A truth this tick, not a name: colour carries the value so a row of them
+       reads at a glance. */
+    .cond-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .cond-chip  { font-size: 10px; padding: 1px 6px; background: #2d2d2d; border: 1px solid #3c3c3c; }
+    .cond-true  { color: #4ec9b0; border-color: #2f5a34; }
+    .cond-false { color: #777; }
+    /* Amber, not red: an edited model is a state to act on, not an error. */
+    .reload-banner { background: #3a2f10; color: #d7ba7d; padding: 5px 10px; margin: 6px 0;
+                     display: flex; align-items: center; gap: 10px; font-size: 12px;
+                     border: 1px solid #5a4a1a; }
+
+    /* ── scenarios (M38.6) ── */
+    .scenario-section { background: #252526; border: 1px solid #3c3c3c; padding: 8px; margin: 8px 0; }
+    .scenario-table { border-collapse: collapse; width: 100%; font-size: 12px; }
+    .scenario-table th { background: #2d2d2d; color: #9cdcfe; border: 1px solid #3c3c3c;
+                         padding: 3px 8px; text-align: left; font-weight: bold; }
+    .scenario-table td { border: 1px solid #3c3c3c; padding: 1px 6px; }
+    .scenario-result { margin-top: 8px; }
+    .scenario-pass  { color: #4ec9b0; font-weight: bold; font-size: 12px; }
+    .scenario-fail  { color: #f88; font-weight: bold; font-size: 12px; }
+    .scenario-error { color: #d7ba7d; font-size: 12px; }
+    .assert-pass td { color: #9a9a9a; }
+    .assert-fail td { color: #f88; background: #2a2020; }
+
+    /* ── phase parameters and their wiring (M37.7) ──
+       The wiring reads as a sentence — phase parameter → EM parameter — because
+       that is the relationship, and a two-column table would have hidden it. */
+    .phase-param-panel { background: #252526; border: 1px solid #3c3c3c;
+                         padding: 8px; margin: 8px 0; }
+    .wiring-cell  { padding: 2px 4px; }
+    .wiring-row   { display: flex; align-items: center; gap: 4px; margin: 1px 0; }
+    .wiring-from  { color: #d7ba7d; font-size: 11px; }
+    .wiring-arrow { color: #555; font-size: 10px; }
+    .wiring-sel   { background: #3c3c3c; color: #d4d4d4; border: 1px solid #555;
+                    padding: 1px 4px; font-size: 11px; }
+
+    /* ── I/O addressing screen (M36b.4) ──
+       A whole-project work list, so it is dense on purpose: the job is to walk
+       hundreds of rows against a wiring schedule, and anything that halves the
+       rows on screen doubles the scrolling. */
+    .addressing-tab { flex: 1; display: flex; flex-direction: column;
+                      overflow: auto; padding: 12px; min-width: 0; }
+    .addressing-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+                       margin-bottom: 6px; }
+    .addressing-filter { width: 220px; }
+    .btn-addr { background: #3a3d41; }
+    .btn-addr:hover { background: #4a4d51; }
+    .btn-addr.active { background: #0e639c; }
+
+    /* Where the export landed. Green rather than amber: it is a completed
+       action, not a warning — but it has to be readable, since it is a path. */
+    .export-note { color: #4ec9b0; font-size: 11px; margin: 4px 0 6px; }
+
+    .iomap-table { border-collapse: collapse; width: 100%; font-size: 12px; }
+    .iomap-table th { background: #2d2d2d; color: #9cdcfe; border: 1px solid #3c3c3c;
+                      padding: 3px 8px; text-align: left; font-weight: bold;
+                      position: sticky; top: 0; z-index: 1; }
+    .iomap-table td { border: 1px solid #3c3c3c; padding: 1px 6px; }
+    .iomap-row:hover td { background: #2a2d2e; }
+    /* An unbound row is the work remaining, so it is findable by eye alone. */
+    .iomap-row.unbound td { background: #2a2620; }
+    /* SIGMA F_0143 — the controller whose map holds the row: a tag names one point per controller. */
+    .iomap-controller { color: #c586c0; white-space: nowrap; }
+    .iomap-tag  { color: #4ec9b0; white-space: nowrap; }
+    .iomap-kind { color: #d4d4d4; white-space: nowrap; }
+    .iomap-origin { color: #6f8fa8; font-size: 10px; }
+    .iomap-path { color: #888; }
+    /* The grammar verdict while typing. Red border, not a red field: the text
+       must stay readable, since reading it is how the mistake gets found. */
+    .binding-input.invalid { border-color: #c0392b; outline: 1px solid #c0392b; }
+
+    /* ── import preview (M36b.6) ──
+       Deliberately loud: it is the last point before commissioning data is
+       overwritten, and it is dismissed by acting on it, not by ignoring it. */
+    .import-preview { background: #252526; border: 1px solid #4a4a4c;
+                      padding: 10px; margin: 8px 0; }
+    .import-errors { margin-bottom: 8px; }
+    .import-error  { color: #f88; font-size: 11px; }
+    .import-counts { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+    .import-count  { font-size: 11px; padding: 2px 8px; background: #3a3d41; }
+    .import-set        { color: #4ec9b0; }
+    .import-overwrite  { color: #d7ba7d; }
+    .import-unchanged  { color: #888; }
+    .import-unknownTag { color: #f88; }
+    .import-malformed  { color: #f88; }
+    .import-table { border-collapse: collapse; width: 100%; font-size: 11px; }
+    .import-table td { border: 1px solid #3c3c3c; padding: 1px 6px; }
+    .import-row td { color: #d4d4d4; }
+
+    /* ── live monitoring ── */
+    .btn-monitor { background: #3a3d41; }
+    .btn-monitor:hover { background: #4a4d51; }
+    .btn-monitor.active { background: #b5651d; color: #fff; }
+    .btn-monitor.active:hover { background: #cc7522; }
+    .cmd-panel { display: flex; align-items: center; gap: 6px; margin: 8px 0; padding: 6px 8px; background: #2a2320; border: 1px solid #5a3a1a; }
+    .cmd-sel { background: #3c3c3c; color: #d4d4d4; border: 1px solid #555; padding: 3px 6px; font-size: 11px; }
+    .btn-cmd { background: #b5651d; color: #fff; border: none; padding: 3px 12px; cursor: pointer; font-size: 11px; }
+    .btn-cmd:hover { background: #cc7522; }
+    .cmd-note { color: #888; font-size: 10px; font-style: italic; }
+    .cmd-mode { color: #4ec9b0; font-size: 11px; font-variant-numeric: tabular-nums; }  /* Status.UnitModeCurrent, live (M42.18) */
+    .live-cell { text-align: right; font-variant-numeric: tabular-nums; }
+    .live-ok { color: #4ec9b0; font-weight: bold; }
+    .live-unknown { color: #e0a030; }
+    .live-off { color: #555; }
+
+    /* ── simulation ── */
+    .sim-panel { display: flex; align-items: center; gap: 6px; margin: 8px 0; padding: 6px 8px; background: #1f2a20; border: 1px solid #2f5a34; }
+    .sim-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .sim-phase-sel { background: #3c3c3c; color: #d4d4d4; border: 1px solid #555; padding: 3px 6px; font-size: 11px; }
+    .btn-sim { background: #2f8f46; color: #fff; border: none; padding: 3px 12px; cursor: pointer; font-size: 11px; }
+    .btn-sim:hover { background: #37a852; }
+    .btn-sim-stop { background: #a12720; color: #fff; border: none; padding: 3px 12px; cursor: pointer; font-size: 11px; }
+    .btn-sim-stop:hover { background: #c0392b; }
+    .sim-active { color: #4ec9b0; font-size: 11px; font-weight: bold; }
+    .inj-tag { background: #3c3c3c; color: #d4d4d4; border: 1px solid #555; padding: 3px 6px; font-size: 11px; width: 120px; }
+    .inj-val { background: #3c3c3c; color: #d4d4d4; border: 1px solid #555; padding: 3px 6px; font-size: 11px; width: 70px; }
+  </style>
+</head>
+<body>
+  <div id="sigma-app"><div class="loading" style="padding:40px;color:#888">Loading SIGMA HMI…</div></div>
+  <script src="/sigma-ui/main.js"></script>
+</body>
+</html>

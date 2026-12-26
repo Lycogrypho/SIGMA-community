@@ -1,0 +1,665 @@
+{
+  "sigmaFormatVersion": 1,
+  "sigmaVersion": "0.0.0-M5.1",
+  "cells": [
+    {
+      "name": "tank_cell",
+      "role": "Formulation Tank",
+      "units": [
+        {
+          "id": "TK-01",
+          "role": "stirred-tank",
+          "conditions": {
+            "byName": {
+              "Timer 1s": {
+                "$type": "Clock",
+                "period": {
+                  "millis": 1000
+                }
+              },
+              "Tank high level": {
+                "$type": "Status",
+                "tag": "LSH-01-03-01"
+              },
+              "Level in operating range": {
+                "$type": "And",
+                "left": {
+                  "$type": "OverThreshold",
+                  "tag": "LT-01-03-01",
+                  "threshold": {
+                    "$type": "Param",
+                    "ref": {
+                      "name": "Min level"
+                    }
+                  }
+                },
+                "right": {
+                  "$type": "BelowThreshold",
+                  "tag": "LT-01-03-01",
+                  "threshold": {
+                    "$type": "Param",
+                    "ref": {
+                      "name": "Max level"
+                    }
+                  }
+                }
+              },
+              "Level not null": {
+                "$type": "OverThreshold",
+                "tag": "LT-01-03-01",
+                "threshold": {
+                  "$type": "Literal",
+                  "value": 0
+                }
+              },
+              "Tank not at high level": {
+                "$type": "Negate",
+                "inner": {
+                  "$type": "Status",
+                  "tag": "LSH-01-03-01"
+                }
+              },
+              "Level below refill": {
+                "$type": "BelowThreshold",
+                "tag": "LT-01-03-01",
+                "threshold": {
+                  "$type": "Param",
+                  "ref": {
+                    "name": "Refill level"
+                  }
+                }
+              },
+              "Tank level over minimum": {
+                "$type": "BelowThreshold",
+                "tag": "LSH-01-03-01",
+                "threshold": {
+                  "$type": "Param",
+                  "ref": {
+                    "name": "Min level"
+                  }
+                }
+              },
+              "Level over minimum": {
+                "$type": "OverThreshold",
+                "tag": "LT-01-03-01",
+                "threshold": {
+                  "$type": "Param",
+                  "ref": {
+                    "name": "Min level"
+                  }
+                }
+              },
+              "Outlet valve open": {
+                "$type": "Status",
+                "tag": "XV-01-03-02"
+              },
+              "Level below maximum": {
+                "$type": "BelowThreshold",
+                "tag": "LT-01-03-01",
+                "threshold": {
+                  "$type": "Param",
+                  "ref": {
+                    "name": "Max level"
+                  }
+                }
+              }
+            },
+            "order": [
+              "Tank level over minimum"
+            ]
+          },
+          "equipmentModules": [
+            {
+              "id": "EM-01-01",
+              "role": "Heater",
+              "parameters": [
+                {
+                  "name": "Temp Setpoint",
+                  "unit": "°C",
+                  "min": 0,
+                  "max": 100
+                }
+              ],
+              "controlModules": [
+                {
+                  "cmType": "AI",
+                  "tag": "TT-01-01-01",
+                  "description": "Fluid Temperature",
+                  "interlock": {
+                    "name": "__always_true__"
+                  },
+                  "configParams": {
+                    "Config_AlmOn": 0
+                  }
+                },
+                {
+                  "cmType": "DO",
+                  "tag": "HT-01-01-01",
+                  "description": "Heater",
+                  "interlock": {
+                    "name": "Level over minimum"
+                  }
+                }
+              ],
+              "states": [
+                {
+                  "name": "heating",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "HT-01-01-01"
+                      },
+                      "action": "start",
+                      "guards": [
+                        {
+                          "name": "Level over minimum"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "off",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "HT-01-01-01"
+                      },
+                      "action": "stop"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "EM-01-02",
+              "role": "mixing",
+              "parameters": [
+                {
+                  "name": "Slow speed",
+                  "unit": "RPM",
+                  "min": 0,
+                  "max": 300
+                },
+                {
+                  "name": "High speed",
+                  "unit": "RPM",
+                  "min": 0,
+                  "max": 300
+                },
+                {
+                  "name": "Stirring speed",
+                  "unit": "RPM",
+                  "min": 0,
+                  "max": 300
+                }
+              ],
+              "controlModules": [
+                {
+                  "cmType": "AO",
+                  "tag": "M-01-02-01",
+                  "description": "Mixer motor",
+                  "interlock": {
+                    "name": "__always_true__"
+                  }
+                },
+                {
+                  "cmType": "AI",
+                  "tag": "ST-01-02-01",
+                  "description": "Mixer Actual Speed",
+                  "interlock": {
+                    "name": "__always_true__"
+                  }
+                }
+              ],
+              "states": [
+                {
+                  "name": "mixing low speed",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "M-01-02-01"
+                      },
+                      "action": "start",
+                      "value": {
+                        "$type": "Param",
+                        "name": "Slow speed"
+                      },
+                      "guards": [
+                        {
+                          "name": "Level over minimum"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "mixing high speed",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "M-01-02-01"
+                      },
+                      "action": "start",
+                      "value": {
+                        "$type": "Param",
+                        "name": "High speed"
+                      },
+                      "guards": [
+                        {
+                          "name": "Level over minimum"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "stirring",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "M-01-02-01"
+                      },
+                      "action": "start",
+                      "value": {
+                        "$type": "Param",
+                        "name": "Stirring speed"
+                      },
+                      "guards": [
+                        {
+                          "name": "Timer 1s"
+                        },
+                        {
+                          "name": "Level over minimum"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "off",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "M-01-02-01"
+                      },
+                      "action": "stop"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "EM-01-03",
+              "role": "Tank",
+              "parameters": [
+                {
+                  "name": "Refill level",
+                  "unit": "l",
+                  "min": 0,
+                  "max": 10000
+                },
+                {
+                  "name": "Min level",
+                  "unit": "l",
+                  "min": 0,
+                  "max": 10000
+                },
+                {
+                  "name": "Max level",
+                  "unit": "l",
+                  "min": 0,
+                  "max": 10000
+                }
+              ],
+              "controlModules": [
+                {
+                  "cmType": "AI",
+                  "tag": "LT-01-03-01",
+                  "description": "Tank Level",
+                  "interlock": {
+                    "name": "__always_true__"
+                  }
+                },
+                {
+                  "cmType": "DI",
+                  "tag": "LSH-01-03-01",
+                  "description": "Tank High-Level Safety Switch",
+                  "interlock": {
+                    "name": "__always_true__"
+                  }
+                },
+                {
+                  "cmType": "DO",
+                  "tag": "XV-01-03-01",
+                  "description": "Inlet Valve",
+                  "interlock": {
+                    "name": "Tank not at high level"
+                  }
+                },
+                {
+                  "cmType": "DO",
+                  "tag": "XV-01-03-02",
+                  "description": "Outlet Valve",
+                  "interlock": {
+                    "name": "__always_true__"
+                  }
+                }
+              ],
+              "states": [
+                {
+                  "name": "filling",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "XV-01-03-01"
+                      },
+                      "action": "Open",
+                      "guards": [
+                        {
+                          "name": "Level below maximum"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "draining",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "XV-01-03-02"
+                      },
+                      "action": "Open",
+                      "guards": [
+                        {
+                          "name": "Level not null"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "holding",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "XV-01-03-01"
+                      },
+                      "action": "Close"
+                    },
+                    {
+                      "target": {
+                        "tag": "XV-01-03-02"
+                      },
+                      "action": "Close"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "phases": {
+            "kind": "StateMachine",
+            "phases": [
+              {
+                "name": "fill",
+                "execute": {
+                  "$type": "machine",
+                  "subStatuses": [
+                    {
+                      "name": "initial fill",
+                      "assignments": [
+                        {
+                          "device": {
+                            "id": "EM-01-03"
+                          },
+                          "status": {
+                            "name": "filling"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "name": "filling",
+                      "assignments": [
+                        {
+                          "device": {
+                            "id": "EM-01-03"
+                          },
+                          "status": {
+                            "name": "filling"
+                          }
+                        },
+                        {
+                          "device": {
+                            "id": "EM-01-02"
+                          },
+                          "status": {
+                            "name": "mixing low speed"
+                          }
+                        },
+                        {
+                          "device": {
+                            "id": "EM-01-01"
+                          },
+                          "status": {
+                            "name": "heating"
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "transitions": []
+                },
+                "aborting": [
+                  {
+                    "device": {
+                      "id": "EM-01-03"
+                    },
+                    "status": {
+                      "name": "draining"
+                    }
+                  }
+                ],
+                "starting": [
+                  {
+                    "device": {
+                      "id": "EM-01-01"
+                    },
+                    "status": {
+                      "name": "off"
+                    }
+                  },
+                  {
+                    "device": {
+                      "id": "EM-01-02"
+                    },
+                    "status": {
+                      "name": "off"
+                    }
+                  },
+                  {
+                    "device": {
+                      "id": "EM-01-03"
+                    },
+                    "status": {
+                      "name": "filling"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "preparation",
+                "execute": [
+                  {
+                    "device": {
+                      "id": "EM-01-01"
+                    },
+                    "status": {
+                      "name": "heating"
+                    }
+                  },
+                  {
+                    "device": {
+                      "id": "EM-01-02"
+                    },
+                    "status": {
+                      "name": "mixing high speed"
+                    }
+                  },
+                  {
+                    "device": {
+                      "id": "EM-01-03"
+                    },
+                    "status": {
+                      "name": "holding"
+                    }
+                  }
+                ],
+                "aborting": [
+                  {
+                    "device": {
+                      "id": "EM-01-01"
+                    },
+                    "status": {
+                      "name": "off"
+                    }
+                  },
+                  {
+                    "device": {
+                      "id": "EM-01-03"
+                    },
+                    "status": {
+                      "name": "draining"
+                    }
+                  },
+                  {
+                    "device": {
+                      "id": "EM-01-02"
+                    },
+                    "status": {
+                      "name": "off"
+                    }
+                  }
+                ],
+                "completing": [
+                  {
+                    "device": {
+                      "id": "EM-01-01"
+                    },
+                    "status": {
+                      "name": "off"
+                    }
+                  },
+                  {
+                    "device": {
+                      "id": "EM-01-02"
+                    },
+                    "status": {
+                      "name": "mixing low speed"
+                    }
+                  },
+                  {
+                    "device": {
+                      "id": "EM-01-03"
+                    },
+                    "status": {
+                      "name": "holding"
+                    }
+                  }
+                ],
+                "holding": [
+                  {
+                    "device": {
+                      "id": "EM-01-01"
+                    },
+                    "status": {
+                      "name": "heating"
+                    }
+                  },
+                  {
+                    "device": {
+                      "id": "EM-01-02"
+                    },
+                    "status": {
+                      "name": "mixing low speed"
+                    }
+                  }
+                ],
+                "held": [
+                  {
+                    "device": {
+                      "id": "EM-01-01"
+                    },
+                    "status": {
+                      "name": "heating"
+                    }
+                  },
+                  {
+                    "device": {
+                      "id": "EM-01-02"
+                    },
+                    "status": {
+                      "name": "mixing low speed"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "production",
+                "execute": [
+                  {
+                    "device": {
+                      "id": "EM-01-01"
+                    },
+                    "status": {
+                      "name": "heating"
+                    }
+                  },
+                  {
+                    "device": {
+                      "id": "EM-01-02"
+                    },
+                    "status": {
+                      "name": "mixing high speed"
+                    }
+                  },
+                  {
+                    "device": {
+                      "id": "EM-01-03"
+                    },
+                    "status": {
+                      "name": "holding"
+                    }
+                  }
+                ],
+                "aborting": [
+                  {
+                    "device": {
+                      "id": "EM-01-01"
+                    },
+                    "status": {
+                      "name": "off"
+                    }
+                  },
+                  {
+                    "device": {
+                      "id": "EM-01-03"
+                    },
+                    "status": {
+                      "name": "draining"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "classes": {},
+  "platform": null,
+  "binding": null
+}

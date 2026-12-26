@@ -1,0 +1,2 @@
+# This module's generation targets (SIGMA F_0125, SIGMA F_0162): one provider class a line, read by Platforms.installed.
+it.grypho.scala.sigma.generators.StPlatform

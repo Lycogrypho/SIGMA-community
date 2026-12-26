@@ -1,0 +1,133 @@
+# SIGMA D_0040 — builds the documentation site and publishes it to GitHub Pages
+# (METHODOLOGY §13.3): `sbt site` executes every guide through mdoc into target/mdoc
+# and renders the combined Scaladoc; Jekyll renders target/mdoc; the API goes
+# under /api. How it is built, and the traps met doing it: docs/README.md.
+#
+# Prepared, not switched on: the only trigger is a manual run, and it does
+# nothing until the repository's Settings → Pages source is set to
+# "GitHub Actions". Publishing on every push is the maintainer's decision, because
+# the result is public: uncomment `push:` below. Its `paths:` names the real
+# source directories — every open module's but the guards' and the examples'; the
+# site reads no pro module (SIGMA F_0165) — and
+# `sbt checkPagesPaths` fails when a module is missing (SIGMA D_0086).
+
+name: Documentation site
+
+on:
+  workflow_dispatch:
+#  push:
+#    branches: [ main ]
+#    paths:
+#      - 'docs/**'
+#      - 'README.md'
+#      - 'build.sbt'
+#      - 'project/**'
+#      - 'signals/src/main/**'
+#      - 'comm/src/main/**'
+#      - 'core/src/main/**'
+#      - 'dsl/src/main/**'
+#      - 'persistence/src/main/**'
+#      - 'runtime/src/main/**'
+#      - 'generators-api/src/main/**'
+#      - 'generators-iec/src/main/**'
+#      - 'generators-docs/src/main/**'
+#      - 'opc/src/main/**'
+#      - 'hmi-core/src/main/**'
+#      - 'hmi/src/main/**'
+#      - 'hmi-frontend/src/main/**'
+#      - 'cli/src/main/**'
+#      - '.github/workflows/pages.yml'
+
+# Every action is pinned by commit, its tag in a comment (SIGMA D_0081; see scala.yml).
+
+# Least privilege by default; the deploy job elevates on its own.
+permissions:
+  contents: read
+
+# Two runs cannot race to deploy; a newer run waits for the one in flight
+# rather than cancelling a deploy half-way.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # The site's Gemfile lives with the pages it renders; mdoc copies it on.
+      BUNDLE_GEMFILE: docs/src/Gemfile
+      # `puml` lays the diagram out with Graphviz; smetana would drop its links.
+      GRAPHVIZ_DOT: /usr/bin/dot
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        # sbt-dynver reads the version every page prints from the tags.
+        fetch-depth: 0
+
+    - name: Set up JDK 17
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+        cache: 'sbt'
+
+    - name: Set up sbt   # see scala.yml for why this is required
+      uses: sbt/setup-sbt@8feba82adc7f01ddcf8165b86f778bdb5b82cebc  # v1.5.7
+
+    # Scala.js frontend detection needs Node even for `doc`; see scala.yml.
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+      with:
+        node-version: '22'
+
+    - name: Install Graphviz
+      run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends graphviz
+
+    - name: Set up Ruby
+      uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7  # v1.348.0
+      with:
+        ruby-version: '3.3'
+        bundler-cache: true
+
+    - name: Configure Pages
+      uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
+
+    # mdoc executes every `scala mdoc` block, so a broken example fails here
+    # rather than reaching a page; `puml` and `injectApiStyles` fail when they
+    # produce nothing. The link guard runs in CI's `sbt checks`.
+    - name: Build the guides and the API
+      run: sbt site
+
+    - name: Render the site
+      run: bundle exec jekyll build --source target/mdoc --destination target/site
+
+    # Under /api with a .nojekyll marker, so Scaladoc's `_`-prefixed pages are
+    # served verbatim. The output directory is named for the Scala version:
+    # globbed, never spelled out.
+    - name: Add the API reference
+      run: |
+        api=$(ls -d target/scala-*/unidoc | head -n 1)
+        test -n "$api" && test -f "$api/index.html"
+        cp -r "$api" target/site/api
+        touch target/site/api/.nojekyll
+
+    - name: Upload the site
+      uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+      with:
+        path: target/site
+        # v5 drops dotfiles unless asked; api/.nojekyll is one, and v3 kept it.
+        include-hidden-files: true
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+    - name: Deploy to GitHub Pages
+      id: deployment
+      uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1

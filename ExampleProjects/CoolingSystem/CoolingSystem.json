@@ -1,0 +1,47 @@
+{
+  "sigmaFormatVersion": 1,
+  "sigmaVersion": "0.0.0-M5.1",
+  "cells": [
+    {
+      "name": "Cooling System",
+      "role": "New Project",
+      "units": [
+        {
+          "id": "U-01",
+          "role": "PrimarySection",
+          "conditions": {
+            "byName": {},
+            "order": []
+          },
+          "equipmentModules": [],
+          "phases": {
+            "kind": "StateMachine",
+            "phases": []
+          }
+        },
+        {
+          "id": "U-02",
+          "role": "SecondarySection",
+          "conditions": {
+            "byName": {},
+            "order": []
+          },
+          "equipmentModules": [],
+          "phases": {
+            "kind": "StateMachine",
+            "phases": [
+              {
+                "name": "Run phase",
+                "execute": [],
+                "aborting": []
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "classes": {},
+  "platform": null,
+  "binding": null
+}

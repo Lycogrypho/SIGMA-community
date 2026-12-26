@@ -1,0 +1,65 @@
+*.class
+*.tasty
+*.log
+
+# virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
+hs_err_pid*
+
+# sbt
+target/
+.bsp/
+# scala-cli's build folder, wherever a script is run (it records the local PATH)
+.scala-build/
+project/target/
+project/project/
+dist/
+
+# IDE (all of .idea/: its files hold machine-local paths)
+.idea/
+*.iws
+*.iml
+*.ipr
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Metals
+.metals/
+.bloop/
+
+# Embedded Scala.js UI bundle (produced by `sbt buildUi`)
+hmi/src/main/resources/sigma-ui/
+
+# Browser-automation driver, needed only by `sbt e2eTest`. Downloaded once from
+# Mozilla's releases (see README) and pinned by path so a test run makes no
+# network call. A binary, so not tracked. Also covers an optional
+# tools/firefox/ — a policy-free browser for machines whose system Firefox is
+# centrally managed (SIGMA §1.18).
+tools/
+
+# npm: jsdom, needed only by `sbt uiTest` (the frontend render tests).
+# package.json / package-lock.json ARE tracked so the version is reproducible;
+# the installed tree is not. SIGMA itself ships no JavaScript dependencies.
+node_modules/
+
+# The site's Ruby side (SIGMA D_0040). The Gemfile pins every gem exactly; a lock written on
+# Windows lists only that platform, and the Pages runner's frozen install refuses it.
+/docs/src/Gemfile.lock
+/docs/src/.bundle/
+/st/
+
+# Local working documents and drafts: never published
+/CLAUDE.md
+/ToDo.md
+/Done.md
+/DesignNotes.md
+/progress.md
+/claude/
+/drafts/
+*_SPLIT_PROPOSAL.md
+*_coordination.md
+
+# Local scratch scripts
+/.claudetools/
