@@ -53,7 +53,7 @@ jobs:
     # caches ~/.sbt and ~/.ivy2, it does not install the launcher). Without this
     # every job dies with `sbt: command not found`. Pinned by SHA, as every action is.
     - name: Set up sbt
-      uses: sbt/setup-sbt@8feba82adc7f01ddcf8165b86f778bdb5b82cebc  # v1.5.7
+      uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895  # v1.6.1
 
     # Node is NOT optional for `sbt test`, despite no Scala.js test running
     # there: sbt's Scala.js support starts a JS environment to detect test
@@ -110,7 +110,7 @@ jobs:
         cache: 'sbt'
 
     - name: Set up sbt   # see the build job for why this is required
-      uses: sbt/setup-sbt@8feba82adc7f01ddcf8165b86f778bdb5b82cebc  # v1.5.7
+      uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895  # v1.6.1
 
     - name: Set up Node.js
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
@@ -189,6 +189,6 @@ jobs:
         cache: 'sbt'
 
     - name: Set up sbt   # see the build job for why this is required
-      uses: sbt/setup-sbt@8feba82adc7f01ddcf8165b86f778bdb5b82cebc  # v1.5.7
+      uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895  # v1.6.1
     - name: Submit dependency graph
       uses: scalacenter/sbt-dependency-submission@d84eef4c09e633bcf5f113bcad7fd5e9af1baee9  # v3.2.3
