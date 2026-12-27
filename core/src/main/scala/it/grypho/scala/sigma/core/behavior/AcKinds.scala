@@ -126,7 +126,7 @@ final case class AcKind(
       case AcScope.Cv   => c.cvs.filter(takes(p, _)).map(cv => p.nameFor(cv.alias) -> p)
       case AcScope.Mv   => c.outputs.map(o => p.nameFor(o.alias) -> p))
 
-/** AIACE's controller kinds, read from the vendored `kinds.json` (SIGMA F_0095 step 1): the only list of
+/** AIACE's controller kinds, read from AIACE's `kinds.json` (SIGMA F_0095 step 1): the only list of
   * them in SIGMA, through the contract port ([[AcContractPort]], SIGMA F_0160 step 5a). */
 object AcKinds:
 

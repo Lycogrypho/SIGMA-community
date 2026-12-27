@@ -174,7 +174,7 @@ final case class AcConfig(
     copy(inputs = inputs.map(i => i.copy(source = r(i.source))),
          outputs = outputs.map(o => o.copy(target = r(o.target))))
 
-/** What validation refuses of a project's `CM_AC`s and ACAs (SIGMA F_0095): everything the vendored
+/** What validation refuses of a project's `CM_AC`s and ACAs (SIGMA F_0095): everything AIACE's
   * contract settles — capacity, aliases and reserved words, a CV's terms, and against the kind's
   * entry in `kinds.json` its version, least sample time, roles and parameters (step 1) — and
   * what the model does — the modules a controller reads and drives, its ranges, its ACA, its
@@ -296,7 +296,7 @@ object AcValidation:
     val aca = Option.when(!declared(a.aca))(p(s"names ACA '${a.aca}', which the project does not declare"))
     basics ++ capacity ++ aliases ++ kind ++ cvs ++ wiring ++ ranges ++ aca
 
-  /** What kind `k`'s entry in the vendored `kinds.json` refuses of `a` (SIGMA F_0095 step 1): another
+  /** What kind `k`'s entry in AIACE's `kinds.json` refuses of `a` (SIGMA F_0095 step 1): another
     * version, a sample time below its least, a role it does not accept, a parameter it does not
     * have, learns rather than takes, or types otherwise, and what its rules refuse (SIGMA F_0171). */
   private[behavior] def kindErrors(a: AcConfig, k: AcKind, p: String => ValidationError): Vector[ValidationError] =

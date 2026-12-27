@@ -6,7 +6,7 @@ import it.grypho.scala.sigma.runtime.AcRecordState
 
 /** SIGMA F_0097 — each `CM_AC` of a run's unit as the simulation panel's faceplate shows it, built
   * from the records the run's scan leaves (`RuntimeValueSource.acRecords`). Every code becomes
-  * its label here, from the vendored contract's lists (`AcContract.codes`), so the browser
+  * its label here, from AIACE's contract lists (`AcContract.codes`), so the browser
   * retypes none and a code the contract does not list says so. */
 private[hmi] object AcFaceplate:
 

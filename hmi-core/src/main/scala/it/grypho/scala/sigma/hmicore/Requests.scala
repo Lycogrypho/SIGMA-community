@@ -622,7 +622,7 @@ case class SimStatusResponse(
 case class SimAcRequest(requested: Int, answered: Int, result: String) derives ReadWriter
 
 /** A `CM_AC` of the viewed unit, as its faceplate shows it (SIGMA F_0097). Every code is already a
-  * label, from the vendored contract's lists on the server, so the browser retypes none.
+  * label, from AIACE's contract lists on the server, so the browser retypes none.
   *
   * @param mode       the mode its EM state commands; `acaMode` what the ACA reports
   * @param pageAction an action was taken from the ACA's own page (the contract's event 18),

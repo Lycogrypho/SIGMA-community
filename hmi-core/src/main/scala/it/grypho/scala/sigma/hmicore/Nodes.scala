@@ -182,7 +182,7 @@ case class AcKindNode(
 ) derives ReadWriter
 
 /** What the contract fixes and the editor must respect, sent so the frontend keeps no copy:
-  * read by the server from the vendored contract files (SIGMA F_0095 step 1). `notice`, the banner's
+  * read by the server from AIACE's contract files (SIGMA F_0095 step 1). `notice`, the banner's
   * line, says that no contract is installed while the project runs a `CM_AC` (SIGMA F_0202). */
 case class AcContractNode(
     capacity:     Int                = 0,

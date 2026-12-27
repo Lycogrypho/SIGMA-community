@@ -2,7 +2,7 @@ package it.grypho.scala.sigma.core.behavior
 
 import scala.annotation.tailrec
 
-/** A JSON value: just enough to read the two files of AIACE's contract that SIGMA vendors
+/** A JSON value: just enough to read the two files of AIACE's contract that SIGMA reads
   * (SIGMA F_0095 step 1). `core` depends on no library (SIGMA CLAUDE.md §1), and the files are small and
   * well-formed, so a reader of RFC 8259's grammar is the whole need — no writer, no streaming.
   * An object keeps its members' order, as the files list kinds and parameters in an order the

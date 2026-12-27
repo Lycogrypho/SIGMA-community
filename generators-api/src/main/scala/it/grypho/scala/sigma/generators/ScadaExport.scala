@@ -34,7 +34,7 @@ private[generators] object ScadaExport:
     * does. The ACA's exit codes are its process's, never on the PLC. */
   val AcCodeLists: Vector[String] = Vector("mode", "station", "phase", "refusal", "event", "result")
 
-  /** `<dir>/ac-codes.csv` — `list,code,name`, every code of [[AcCodeLists]] as the vendored
+  /** `<dir>/ac-codes.csv` — `list,code,name`, every code of [[AcCodeLists]] as AIACE's
     * contract gives it (`AcContract.codes`), never retyped: what an integrator turns into the
     * product's alarm texts and labels. Only for a project with a configured `CM_AC`, and only with
     * a contract behind the port (SIGMA F_0160 step 5a). */

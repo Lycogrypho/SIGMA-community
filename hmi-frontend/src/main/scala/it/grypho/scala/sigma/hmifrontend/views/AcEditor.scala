@@ -18,7 +18,7 @@ import scala.concurrent.ExecutionContext.Implicits.global
   * parse, a CV's terms that do not read. The identity is shown, never edited.
   *
   * The contract's capacity, roles and kinds come with the hierarchy (`acContract`), read by the
-  * server from AIACE's vendored files, so the editor keeps no copy of them. The kind is picked
+  * server from AIACE's contract files, so the editor keeps no copy of them. The kind is picked
   * among AIACE's, which sets its version; a parameter's name is picked among the kind's
   * engineered and tuned parameters, a member's named for each CV or output (SIGMA F_0095 step 1). */
 private[hmifrontend] object AcEditor:

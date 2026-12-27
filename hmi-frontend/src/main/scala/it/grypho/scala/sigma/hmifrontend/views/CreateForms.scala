@@ -190,7 +190,7 @@ private[hmifrontend] object CreateForms:
     val acas         = hierVar.now().fold(Vector.empty[String])(_.acas.map(_.name))
     val aos          = hierVar.now().flatMap(_.cells.find(_.name == cell)).flatMap(_.units.find(_.id == unit))
       .fold(Vector.empty[String])(u => Shared.allEmPairs(u.ems).flatMap(_._2.cms).filter(_.kind == "AO").flatMap(_.tags.headOption))
-    // SIGMA F_0095 step 1 — AIACE's kinds, as the server read them from the vendored kinds.json.
+    // SIGMA F_0095 step 1 — AIACE's kinds, as the server read them from AIACE's kinds.json.
     val acKinds      = hierVar.now().fold(Vector.empty[AcKindNode])(_.acContract.kinds)
     val acKindVar    = Var(acKinds.headOption.fold("")(_.id))
     val acAcaVar     = Var(acas.headOption.getOrElse(""))
