@@ -234,7 +234,8 @@ of the unit raises, such as an analog input's `Fault_AlmHH`) and `CommLost` (an 
 device interface's watchdog has fired), combined with `&&`, `||`, `^` and `!`. Validation refuses a
 fault the module cannot raise as configured, and a `CommLost` naming an interface the unit's
 controller does not consume. `Condition.Ref` names another catalog entry, so editing it updates every user; validation
-refuses an unknown name and a reference cycle. `ConditionRef.AlwaysTrue` and `AlwaysFalse` are
+refuses an unknown name, a reference cycle, and a condition of more than 4096 terms or 256 levels
+once the ones it refers to are written out in place, as generated code has them. `ConditionRef.AlwaysTrue` and `AlwaysFalse` are
 sentinels, not catalog entries: no interlock, and a transition deliberately disabled.
 
 ## Modes

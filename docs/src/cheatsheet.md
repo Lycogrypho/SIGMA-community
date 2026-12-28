@@ -47,7 +47,7 @@ A unit's condition catalog; combine entries by name, reference them from interlo
 | `value(x)` | literal `Threshold` | a `Double` | — |
 | `param("EM-01.x")` | an EM's parameter `x` | inner EM by path: `SKID-01/P-01.x`; in a unit class the prefix is the slot name | — |
 | `param("x")` | the running phase's parameter `x` | bare name | refused where no phase runs (interlock, command guard, reserved condition); every phase using the condition must declare `x` |
-| `ref("name")` | another catalog entry, as a `Condition` operand | — | a reference cycle is a validation error |
+| `ref("name")` | another catalog entry, as a `Condition` operand | — | a reference cycle is a validation error, and so is an expansion over 4096 terms or 256 levels |
 | `!c`, `a && b`, `a ^ b`, `a \|\| b` | `Negate`, `And`, `Xor`, `Or` | precedence `!` > `&&` > `^` > `\|\|` | — |
 | `condRef("name")` | `ConditionRef` for interlocks, guards and transitions | — | must name a catalog entry or a sentinel |
 | `ConditionRef.AlwaysTrue` | sentinel `__always_true__`: never blocks | default of every `interlock` | not a catalog entry |

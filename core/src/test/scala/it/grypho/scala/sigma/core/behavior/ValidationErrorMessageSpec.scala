@@ -70,6 +70,7 @@ class ValidationErrorMessageSpec extends AnyFunSpec with Matchers:
     // not tell the operator which link to break (M35.3).
     ConditionCycle("LOC-23", Vector("COND-A", "COND-B", "COND-A"))
       -> List("LOC-23", "COND-A", "COND-B"),
+    ConditionTooLarge("LOC-53", "COND-53", "REASON-53")   -> List("LOC-53", "COND-53", "REASON-53"),
     // M42.16b — the near-miss names the reserved spelling, so the fix is in the message.
     ReservedConditionNearMiss("LOC-24", "COND-NEAR", "equipmentBlocked")
       -> List("LOC-24", "COND-NEAR", "equipmentBlocked", "Status.EquipmentBlocked"),

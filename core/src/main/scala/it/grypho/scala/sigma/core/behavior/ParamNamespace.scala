@@ -89,19 +89,12 @@ object ParamNamespace:
   /** The catalog entries reachable from `roots` through [[Condition.Ref]], roots included
     * when they exist. A cycle stops at the first repeat; `Validate` reports it elsewhere. */
   def reachable(roots: Set[String], catalog: ConditionCatalog): Set[String] =
-    def refsOf(c: Condition): List[String] = c match
-      case Condition.Ref(n)       => List(n)
-      case Condition.Negate(inner) => refsOf(inner)
-      case Condition.And(l, r)    => refsOf(l) ++ refsOf(r)
-      case Condition.Or(l, r)     => refsOf(l) ++ refsOf(r)
-      case Condition.Xor(l, r)    => refsOf(l) ++ refsOf(r)
-      case _                      => Nil
     @annotation.tailrec
     def go(todo: List[String], seen: Set[String]): Set[String] = todo match
       case Nil => seen
       case n :: rest =>
         if seen(n) then go(rest, seen)
         else catalog.byName.get(n) match
-          case Some(c) => go(refsOf(c) ++ rest, seen + n)
+          case Some(c) => go(ConditionGraph.directRefs(c) ++ rest, seen + n)
           case None    => go(rest, seen)
     go(roots.toList, Set.empty)

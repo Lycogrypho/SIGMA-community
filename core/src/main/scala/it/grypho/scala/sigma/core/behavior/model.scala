@@ -1127,6 +1127,10 @@ enum ValidationError:
     * `a`. `path` is the cycle as traversed, so the message shows the loop rather
     * than just naming one participant. */
   case ConditionCycle(location: String, path: Vector[String])
+  /** A condition that grows past a limit once its references are expanded (F_0013), which is what
+    * the simulation evaluates and a PLC backend writes: entries that each read the one below
+    * twice double at every step. */
+  case ConditionTooLarge(location: String, name: String, reason: String)
   /** A condition whose name is almost one of the reserved PackTags names — a
     * different case, separator or a one-letter slip (M42.16b).
     *
@@ -1242,6 +1246,7 @@ enum ValidationError:
     case UnknownPhaseTarget(loc, name)            => s"$loc: unknown target phase '$name'"
     case ConditionCycle(loc, path)                =>
       s"$loc: condition reference cycle ${path.mkString(" → ")}"
+    case ConditionTooLarge(loc, name, reason)     => s"$loc: condition '$name' $reason"
     case ReservedConditionNearMiss(loc, name, reserved) =>
       val member = PackTagRegistry.reservedConditions.toMap.getOrElse(reserved, reserved)
       s"$loc: '$name' is not the reserved condition '$reserved', which drives PackTags " +
@@ -1751,10 +1756,12 @@ object Validate:
       if reserved.contains(name) then Nil
       else reserved.find(r => isReservedNearMiss(name, r)).toList
         .map(r => ValidationError.ReservedConditionNearMiss(s"$where / condition '$name'", name, r))
+    // F_0013 — each entry reached is read once, however many ways lead to it.
     val timerReads = reserved.toList.flatMap: r =>
-      catalog.byName.get(r).toList.flatMap: cond =>
-        timersReachable(cond, catalog, Set(r)).distinct
-          .map(t => ValidationError.ReservedConditionReadsTimer(s"$where / condition '$r'", r, t))
+      val reached = ParamNamespace.reachable(Set(r), catalog)
+      catalog.byName.toList.collect { case (name, cond) if reached(name) => collectTimerRefs(cond) }
+        .flatten.distinct.sorted
+        .map(t => ValidationError.ReservedConditionReadsTimer(s"$where / condition '$r'", r, t))
     nearMisses ++ timerReads
 
   /** Whether `name` looks like `reserved` without being it: equal once case and
@@ -1773,18 +1780,6 @@ object Validate:
         row(j) = math.min(math.min(row(j) + 1, row(j - 1) + 1), diag + (if a(i - 1) == b(j - 1) then 0 else 1))
         diag = above
     row(b.length)
-
-  /** Timer names a condition reads, following named references through `catalog`. */
-  private def timersReachable(c: Condition, catalog: ConditionCatalog, visiting: Set[String]): List[String] =
-    c match
-      case Condition.TimerOver(ref, _) => List(ref)
-      case Condition.Negate(inner)     => timersReachable(inner, catalog, visiting)
-      case Condition.And(l, r)         => timersReachable(l, catalog, visiting) ++ timersReachable(r, catalog, visiting)
-      case Condition.Or(l, r)          => timersReachable(l, catalog, visiting) ++ timersReachable(r, catalog, visiting)
-      case Condition.Xor(l, r)         => timersReachable(l, catalog, visiting) ++ timersReachable(r, catalog, visiting)
-      case Condition.Ref(name) if !visiting(name) =>
-        catalog.byName.get(name).toList.flatMap(timersReachable(_, catalog, visiting + name))
-      case _ => Nil
 
   /** The outer states a [[TransitionTarget.ToOuterState]] may name — those a
     * [[Phase]] can carry logic for (M42.1). Derived, so adding a state is an edit
@@ -2294,24 +2289,12 @@ object Validate:
             val kindErr    = phaseKinds.collectFirst { case (`x`, k) if k != ParameterKind.Real => k }.flatMap(notReal(x, _))
             outsideErr.toList ++ missing ++ unknown ++ kindErr
 
-  /** Every [[Condition.Ref]] name directly inside `cond` (not through a ref). */
-  private def directRefs(cond: Condition): List[String] = cond match
-    case Condition.Ref(n)        => List(n)
-    case Condition.Negate(inner) => directRefs(inner)
-    case Condition.And(l, r)     => directRefs(l) ++ directRefs(r)
-    case Condition.Or(l, r)      => directRefs(l) ++ directRefs(r)
-    case Condition.Xor(l, r)     => directRefs(l) ++ directRefs(r)
-    case _                       => Nil
-
-  /** Unresolvable and cyclic [[Condition.Ref]]s in a catalog (M35.3).
+  /** Unresolvable and cyclic [[Condition.Ref]]s in a catalog (M35.3), and the conditions too large
+    * once their references are expanded (F_0013).
     *
-    * Both checks live together because they are the same traversal, and because
-    * separating them would report a cycle as a chain of "unknown condition"
-    * errors — or, worse, recurse for ever looking one up.
-    *
-    * Reported once per cycle, keyed by the *set* of names involved: a two-entry
-    * loop found from either end is one defect, and listing it twice would make
-    * the fix look bigger than it is.
+    * A loop found from either end is one defect and is reported once. The size is judged only in a
+    * catalog without cycles, where it means something. [[ConditionGraph]] holds the walk and the
+    * limits.
     */
   private[behavior] def conditionRefErrors(
       where: String,
@@ -2319,24 +2302,15 @@ object Validate:
   ): List[ValidationError] =
     val unknown =
       catalog.orderedEntries.toList.flatMap: (name, cond) =>
-        directRefs(cond)
+        ConditionGraph.directRefs(cond)
           .filterNot(catalog.byName.contains)
           .map(missing => ValidationError.UnknownCondition(s"$where / condition '$name'", missing))
 
-    // Depth-first with the active chain carried along: `seen` is the path from
-    // the start entry, so hitting a name already on it *is* the cycle, and the
-    // path prints as the loop the user has to break.
-    val cycles = scala.collection.mutable.LinkedHashMap.empty[Set[String], Vector[String]]
-    def walk(name: String, chain: Vector[String]): Unit =
-      if chain.contains(name) then
-        val loop = chain.drop(chain.indexOf(name)) :+ name
-        cycles.getOrElseUpdate(loop.dropRight(1).toSet, loop)
-      else
-        catalog.byName.get(name).foreach: cond =>
-          directRefs(cond).foreach(walk(_, chain :+ name))
-    catalog.orderedEntries.foreach((name, _) => walk(name, Vector.empty))
-
-    unknown ++ cycles.values.map(ValidationError.ConditionCycle(where, _)).toList
+    val walk = ConditionGraph.walk(catalog)
+    val large =
+      if walk.cycles.nonEmpty then Vector.empty
+      else ConditionGraph.tooLarge(catalog, walk.finished).map(ValidationError.ConditionTooLarge(where, _, _))
+    unknown ++ walk.cycles.map(ValidationError.ConditionCycle(where, _)) ++ large
 
   private def collectTimerRefs(cond: Condition): List[String] = cond match
     case Condition.TimerOver(ref, _) => List(ref)
