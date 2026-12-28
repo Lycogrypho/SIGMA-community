@@ -144,6 +144,33 @@ class MigrationSpec extends AnyFunSpec with Matchers:
       val result = Migration.migrateXml("""<SigmaProject sigmaVersion="test"><cells/></SigmaProject>""")
       result shouldBe Left(MigrateError.ParseError("missing sigmaFormatVersion attribute"))
 
+  // F_0011 — version 0 matched no step and called itself until the stack ended, which no `Left`
+  // and no `catch Exception` reported.
+  describe("Migration — a version no build ever wrote"):
+
+    val current = SigmaProject.CurrentFormatVersion
+    val unknown = Seq(0, -1, Int.MinValue, current + 1)
+    def json(v: Int) = validJson.replace("\"sigmaFormatVersion\":1", s"\"sigmaFormatVersion\":$v")
+    def xml(v: Int)  = validXml.replace("sigmaFormatVersion=\"1\"", s"sigmaFormatVersion=\"$v\"")
+
+    it("is refused in both formats"):
+      unknown.foreach { v =>
+        Migration.migrateJson(json(v)) shouldBe Left(MigrateError.UnsupportedMigration(v, current))
+        Migration.migrateXml(xml(v)) shouldBe Left(MigrateError.UnsupportedMigration(v, current))
+      }
+
+    it("is refused as a target"):
+      unknown.foreach { v =>
+        Migration.migrateJson(validJson, toVersion = v) shouldBe Left(MigrateError.UnsupportedMigration(1, v))
+        Migration.migrateXml(validXml, toVersion = v) shouldBe Left(MigrateError.UnsupportedMigration(1, v))
+      }
+
+    it("is reported by readAnyVersion, naming it"):
+      unknown.foreach { v =>
+        SigmaProject.readAnyVersion(json(v), xml = false).left.getOrElse("read") should include(s"version $v ")
+        SigmaProject.readAnyVersion(xml(v), xml = true).left.getOrElse("read") should include(s"version $v ")
+      }
+
   describe("Migration.migrateXml — XXE hardening"):
 
     it("rejects XML with an inline DOCTYPE entity declaration"):

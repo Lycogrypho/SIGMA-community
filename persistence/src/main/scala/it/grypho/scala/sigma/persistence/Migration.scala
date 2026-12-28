@@ -2,7 +2,8 @@ package it.grypho.scala.sigma.persistence
 
 /** Format-version migration for SIGMA project files.
   *
-  * Identity (any version to itself), plus a step per adjacent version pair:
+  * Identity (a version to itself), plus a step per adjacent version pair, between 1 and
+  * [[SigmaProject.CurrentFormatVersion]]; any other version is refused:
   *
   *   - **V1→V2** — a version-stamp rewrite and nothing else. V2 only *adds* the
   *     `Condition.Ref` variant (M35.2), so every V1 document is already a valid
@@ -122,8 +123,12 @@ object Migration:
   // ── Migration dispatch ───────────────────────────────────────────────────
 
   private def migrate(from: Int, to: Int, content: String): Either[MigrateError, String] =
+    // F_0011 — only versions a build has written: `(0, 1)` matches no step below, and the composing
+    // case would call itself on it until the stack ends.
+    def known(v: Int) = SigmaProject.isVersionSupported(v)
     (from, to) match
-      case (f, t) if f == t => Right(content)   // identity: any version to itself
+      case (f, t) if !known(f) || !known(t) => Left(MigrateError.UnsupportedMigration(f, t))
+      case (f, t) if f == t => Right(content)   // identity: a version to itself
       case (1, 2)           => Right(stampVersion(content, 2))
       case (2, 3)           => Right(renameBindingKey(stampVersion(content, 3)))
       case (3, 4)           => Right(stampVersion(content, 4))
