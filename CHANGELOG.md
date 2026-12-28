@@ -6,9 +6,9 @@ compatible, and a minor one may not.
 
 A release's section below, under `## <version>`, is also its GitHub Release's text.
 
-## Unreleased
+## 1.0.0
 
-The first public release, to be 1.0.0. It needs JDK 17 or later.
+The first public release. It needs JDK 17 or later.
 
 - **The model**: ISA-88 process cells, units, equipment and control modules, classes and
   instances, phases, conditions, controllers and the interfaces between them, with a validator
