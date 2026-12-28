@@ -55,6 +55,11 @@ object DocLinks:
     if Scheme.matches(target) || target.startsWith("//") || target.startsWith("#") then None
     else Some(target.takeWhile(c => c != '#' && c != '?')).filter(_.nonEmpty)
 
+  /** Whether `local` can name a file in every checkout. Windows refuses these characters and Linux
+    * accepts them, so the platform's own parser would give the guard a different answer on each. */
+  def isPath(local: String): Boolean =
+    !local.exists(c => c < ' ' || "<>:\"|?*".contains(c))
+
   /** Whether `rel`, resolved from `base`, exists with exactly that letter case, segment by
     * segment. `Files.exists` alone answers yes on a case-insensitive filesystem. */
   def existsExactly(base: Path, rel: Path): Boolean =
@@ -73,12 +78,12 @@ object DocLinks:
     found.flatMap { (line, target) =>
       localPath(target).flatMap { local =>
         val path     = if html && local.endsWith(".html") then local.stripSuffix(".html") + ".md" else local
-        // A target the filesystem cannot even parse — `((https://…` from a doubled bracket —
-        // is a broken link to report, not a reason for the guard to stop.
-        scala.util.Try(
-          if path.startsWith("/") then within.resolve(path.drop(1)).normalize
-          else from.resolve(path).normalize
-        ).toOption match
+        // A target that is no path — `((https://…` from a doubled bracket — is a broken link to
+        // report, not a reason for the guard to stop. `Try` covers what else a platform refuses.
+        Option.when(isPath(path))(path).flatMap(p => scala.util.Try(
+          if p.startsWith("/") then within.resolve(p.drop(1)).normalize
+          else from.resolve(p).normalize
+        ).toOption) match
           case None => Some(Broken(shown, line, target, "not a path"))
           case Some(resolved) => verdict(shown, line, target, resolved, within, repo)
       }

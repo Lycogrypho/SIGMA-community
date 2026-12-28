@@ -43,6 +43,17 @@ class DocLinksSpec extends AnyFunSpec with Matchers:
       DocLinks.localPath("model.md#classes") shouldBe Some("model.md")
       DocLinks.localPath("a.svg?v=2") shouldBe Some("a.svg")
 
+  describe("DocLinks.isPath"):
+
+    // Decided by the text, not by the platform's parser: Linux accepts each of these as a file name.
+    it("refuses the characters no Windows checkout can hold, on every platform"):
+      Seq("(https://x.org/a", "a|b.md", "a*.md", "<a.md", "a>.md", "a\"b.md", "a\u0000.md")
+        .filter(DocLinks.isPath) shouldBe empty
+
+    it("accepts ordinary relative and site-absolute targets"):
+      Seq("a.md", "../sub/a-b_c.md", "/Banner.svg", "a(1).md", "perché.md")
+        .filterNot(DocLinks.isPath) shouldBe empty
+
   describe("DocLinks.scan"):
 
     it("passes links that resolve, relative and from a subdirectory"):
