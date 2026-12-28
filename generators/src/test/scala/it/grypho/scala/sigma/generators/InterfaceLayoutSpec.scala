@@ -54,6 +54,16 @@ class InterfaceLayoutSpec extends AnyFunSpec with Matchers:
       intercept[IllegalArgumentException](layout(reals(1), Protocol.TsendTrcv).ipv4(dst)).getMessage should
         startWith("interface 'Tank': TSEND_C/TRCV_C needs")
 
+    // F_0048 — the parts that were not numbers were dropped and no range was checked, so a typing
+    // mistake became another address in the generated code.
+    it("refuses anything but four numbers from 0 to 255"):
+      def at(address: String) = src.copy(plc = Some(PlcConfig("Siemens S7-1500", address)))
+      Seq("10.0.a.0.5", "999.1.1.1", "10.0.0.256", "10.0.0", "10.0.0.5..", "10.0.0.5.", "10..0.0.5", "10.0.0.+5",
+        "10.0.0.-5", "").foreach { a =>
+        withClue(s"'$a': ")(an[IllegalArgumentException] should be thrownBy layout(reals(1)).ipv4(at(a)))
+      }
+      layout(reals(1)).ipv4(at("0.255.10.1")) shouldBe Vector(0, 255, 10, 1)
+
   // SIGMA F_0201 — one spelling per brand, ScadaAddresses.nodeId's: a server of no known brand is
   // not taken for CODESYS (validation refuses one as an interface end; the SCADA reaches one
   // by the dot spelling, and so does the simulation's server).

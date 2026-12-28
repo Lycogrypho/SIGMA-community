@@ -127,9 +127,10 @@ private[generators] final case class InterfaceLayout(
 
   /** `c`'s IPv4 address, from its PLC address, as a Modbus TCP or TCON connection names it
     * (SIGMA F_0191): refused, naming the interface and its transport, when the address is not four
-    * numbers. */
+    * numbers from 0 to 255 (F_0048). */
   def ipv4(c: Controller): Vector[Int] =
-    c.plc.map(_.address).map(_.split('.').toVector.flatMap(_.toIntOption)).filter(_.size == 4)
+    c.plc.map(_.address).collect { case InterfaceLayout.Ipv4(a, b, c, d) => Vector(a, b, c, d).map(_.toInt) }
+      .filter(_.forall(_ <= 255))
       .getOrElse(throw IllegalArgumentException(s"interface '${iface.name}': ${iface.protocol.label} needs " +
         (if isDevice(c) then s"the IPv4 address of ${c.name}" else s"controller '${c.name}''s IPv4 address in its PLC address")))
 
@@ -198,6 +199,9 @@ private[generators] object InterfaceLayout:
 
   /** The same two, as Modbus registers. */
   val HeaderWords = 4
+
+  /** Four groups of digits, whose range [[InterfaceLayout.ipv4]] checks. */
+  private val Ipv4 = raw"(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})".r
 
   /** [[it.grypho.scala.sigma.core.behavior.ScadaAddresses.SiemensNamespaceUri ScadaAddresses.SiemensNamespaceUri]], one definition for the interfaces and the SCADA. */
   val SiemensNamespaceUri: String = ScadaAddresses.SiemensNamespaceUri
