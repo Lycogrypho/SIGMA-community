@@ -54,6 +54,24 @@ class ConditionOperandsSpec extends AnyFunSpec with Matchers:
     it("is found inside a combinator"):
       problems("x" -> Condition.Negate(Condition.CmFault(Tag("TT-09"), "Fault_AlmH"))) should include("TT-09")
 
+  // F_0016 — the expression's text separates arguments with ',' and ends them at ')', and trims them:
+  // such a tag read back as another condition, or as none.
+  describe("a tag"):
+
+    val leaves = Vector[Tag => Condition](
+      Condition.Status(_), Condition.OverThreshold(_, Threshold.Literal(1.0)),
+      Condition.BelowThreshold(_, Threshold.Literal(1.0)), Condition.CmFault(_, "Fault_AlmHH"))
+
+    it("is refused in every operand when the expression's text could not give it back"):
+      for leaf <- leaves; t <- Vector("a,b", "a(b)", "a)", "(a", " a", "a ") do
+        withClue(s"${leaf(Tag(t))}: ")(problems("x" -> Condition.Negate(leaf(Tag(t)))) should include(s"tag '$t'"))
+
+    it("is accepted with the characters a tag may have"):
+      for t <- Vector("LT-01", "LT 01", "PMP.01", "Länge_1") do
+        val c = Condition.Status(Tag(t))
+        withClue(s"$t: ")(problems("x" -> c) shouldBe empty)
+        ConditionExpr.parse(ConditionExpr.render(c), Set.empty) shouldBe Right(c)
+
   describe("a CommLost operand"):
 
     it("is accepted on an interface the controller consumes, and a device interface it runs"):

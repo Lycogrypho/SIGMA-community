@@ -1421,7 +1421,9 @@ module's block, program or tag from `PlcIdentifiers.ident` of its path;
 `ParamVars.forCell` two parameters — both under `Validate.collisionKey`, so names that differ
 only in case are refused too, since IEC 61131-3 and Logix ignore it (SIGMA F_0178) — and
 `PlcIdentifiers.checkIdents` a name that does not normalise to an identifier at all
-(SIGMA F_0115).
+(SIGMA F_0115). Structured Text's reserved words are its backend's own check,
+`StReservedWords`, over the names it writes without a prefix or a suffix (F_0016): when a
+change writes another name bare, add it there.
 
 **The model's text reaches generated output through `GeneratedText`, never raw (SIGMA F_0115).**
 A description, a role, a state's or a condition's name is the user's text: raw in a

@@ -1,8 +1,8 @@
 package it.grypho.scala.sigma.core.behavior
 
-/** The checks on the two condition operands only the resolved plant can settle (SIGMA F_0101): a
-  * fault the module raises as it is configured, and a link the reading unit's controller
-  * keeps a watchdog on. Run by [[Validate.controllers]], so both gates run it on the
+/** The checks on the condition operands: a tag the expression's text can carry (F_0016), and the
+  * two only the resolved plant can settle (SIGMA F_0101), a fault the module raises as it is
+  * configured and a link the reading unit's controller keeps a watchdog on. Run by [[Validate.controllers]], so both gates run it on the
   * flattened cells and a class-bound unit's conditions are checked with physical tags. */
 object ConditionOperands:
 
@@ -41,11 +41,20 @@ object ConditionOperands:
       node: Condition, modules: Map[String, PrimitiveCM], controller: String,
       interfaces: Vector[Interface], devices: Vector[DeviceInterface]
   ): Option[String] = node match
-    case Condition.CmFault(t, m) => modules.get(t.value) match
+    case Condition.Status(t)            => tagProblem(t)
+    case Condition.OverThreshold(t, _)  => tagProblem(t)
+    case Condition.BelowThreshold(t, _) => tagProblem(t)
+    case Condition.CmFault(t, m) => tagProblem(t).orElse(modules.get(t.value) match
       case None     => Some(s"fault '$m' names '${t.value}', which is no primitive control module of this unit")
-      case Some(cm) => faultProblem(cm, m)
+      case Some(cm) => faultProblem(cm, m))
     case Condition.CommLost(n) => Interfaces.commLostSource(n, controller, interfaces, devices).left.toOption
     case _ => None
+
+  /** Why [[ConditionExpr]] would not read `t` back as it renders it: `,` separates a leaf's
+    * arguments, `(` and `)` bound them, and each is trimmed. */
+  private def tagProblem(t: Tag): Option[String] =
+    Option.when(t.value.exists(",()".contains(_)) || t.value.trim != t.value)(
+      s"tag '${t.value}' holds a ',', a '(' or a ')', or starts or ends with a space, which a condition cannot name")
 
   /** Why `cm` cannot raise `member`: its type has no such fault, or its configuration turns it
     * off — a disabled alarm never latches, so a condition on it could never be true. */

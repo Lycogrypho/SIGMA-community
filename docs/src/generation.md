@@ -60,10 +60,15 @@ the [cheat sheet](cheatsheet.md); the control-module blocks themselves are speci
   controller copies what the SCADA may see into blocks with a fixed member list at the end of
   each scan, and applies what the SCADA wrote at the start. The SCADA exports address only
   those blocks, so a change to a record layout — batching included — does not move a SCADA tag.
-- **A name is an identifier; any other text is escaped.** A unit, equipment module, state,
-  phase, parameter, module tag or mode becomes part of a PLC identifier, so it must fold to one:
-  letters, digits and `_`, not starting with a digit, with `-`, `.`, `/` and a space folded to
-  `_`. A backend refuses a project with one that does not, naming it. An equipment module's id
+- **A name is an identifier; any other text is escaped.** A cell, unit, equipment module, state,
+  phase, parameter, mode or tag (a module's, or one only a condition reads) becomes part of a PLC
+  identifier, so it must fold to one: letters, digits and `_`, not starting with a digit, with
+  `-`, `.`, `/` and a space folded to `_`. A backend refuses a project with one that does not,
+  naming it. The Structured Text backend also refuses a word the language reserves (`TIME`, `AND`,
+  `MOD`, in any case) where the name stands alone in the code: a tag, a phase's parameter, an
+  equipment module's parameter its block takes as an input, and the id of an equipment module
+  inside another. A tag a condition reads must not contain `,`, `(` or `)`, nor start or end with
+  a space; validation refuses one that does. An equipment module's id
   and a control module's tag must not contain `/` at all, since it separates an inner module's
   path; validation refuses one that does. Two names that fold to
   one identifier where they share a scope (`TK-01` and `TK_01`, or `TK_01` and `tk_01`, since

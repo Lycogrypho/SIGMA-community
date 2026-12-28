@@ -447,6 +447,7 @@ object StGenerator extends Generator:
     // SIGMA F_0110 — named with their unit: two units may share an EM id.
     ParamVars.checkEmIdents(cell)
     PlcIdentifiers.checkIdents(cell, modes)   // SIGMA F_0115
+    StReservedWords.check(cell)               // F_0016
     val topLevelEms = cell.units.flatMap(u => u.equipmentModules.map(u -> _))
     if topLevelEms.nonEmpty then
       sb ++= "\n    (* Equipment-module instances (M42.14c1) *)\n"
