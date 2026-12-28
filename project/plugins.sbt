@@ -9,7 +9,16 @@ addSbtPlugin("org.scalameta"    % "sbt-mdoc"                  % "2.9.2")
 addSbtPlugin("com.github.sbt"   % "sbt-unidoc"                % "0.6.1")
 addSbtPlugin("com.eed3si9n"     % "sbt-buildinfo"             % "0.13.2")
 // The version comes from git tags, never from build.sbt (SIGMA F_0018, METHODOLOGY §12.1).
-addSbtPlugin("com.github.sbt"   % "sbt-dynver"                % "5.1.1")
+addSbtPlugin("com.github.sbt"   % "sbt-dynver"                % "5.2.0")
+// Publishing to Maven Central (D_0005): signs and uploads through sbt's own Central support, and
+// reads its whole configuration from release.yml's environment, so no credential is written here.
+addSbtPlugin("com.github.sbt"   % "sbt-ci-release"            % "1.12.1")
+// sbt-ci-release's sbt-pgp resolves BouncyCastle 1.78.1, which has security advisories; 1.87 has
+// none. Build-time only. Drop the override once sbt-pgp depends on 1.84 or later.
+dependencyOverrides ++= Seq(
+  "org.bouncycastle" % "bcpg-jdk18on"   % "1.87",
+  "org.bouncycastle" % "bcprov-jdk18on" % "1.87"
+)
 // Binary compatibility of the library modules against the previous release (SIGMA F_0019).
 addSbtPlugin("com.typesafe"     % "sbt-mima-plugin"           % "1.2.1")
 addSbtPlugin("com.eed3si9n"     % "sbt-assembly"              % "2.5.0")

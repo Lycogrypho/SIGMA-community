@@ -1,0 +1,109 @@
+# Publishes the libraries to Maven Central, then creates the GitHub Release (D_0005). Releasing is
+# `git tag 1.0.0 && git push origin 1.0.0` and nothing else: sbt-dynver reads the version from the
+# tag, so the tag and the artifacts cannot disagree.
+#
+# Write the tag's section of CHANGELOG.md first: it is the Release's text, and a tag without one
+# stops here, before anything is published.
+#
+# The four secrets live in the repository's settings; check-release-secrets.yml checks them
+# without publishing.
+name: Release
+
+on:
+  push:
+    # Bare version tags only. No `branches:` beside it: with both, a push to the branch would
+    # release too.
+    tags: [ "[0-9]+.[0-9]+.[0-9]+" ]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        # Both are needed: a shallow clone without tags gives a version unrelated to the tag
+        # that started the run.
+        fetch-depth: 0
+        fetch-tags: true
+        persist-credentials: false
+    # JDK 17, the oldest SIGMA supports: a later one could compile classes it cannot load.
+    - name: Set up JDK 17
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+        cache: 'sbt'
+    - name: Set up sbt
+      uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895  # v1.6.1
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+      with:
+        node-version: '22'
+        cache: 'npm'
+    - name: Install jsdom
+      run: npm ci --ignore-scripts
+
+    - name: Check that the changelog has this version
+      env:
+        VERSION: ${{ github.ref_name }}
+      run: sbt -batch "guards/run release-notes $VERSION target/release-notes.md"
+
+    # Everything that can fail runs before the publish step: a release on Maven Central cannot be
+    # withdrawn or replaced. `dist` also leaves the browser bundle in hmi's resources, which git
+    # ignores and sigma-hmi is published with; checkPublishedSet fails if it is not in the JAR.
+    - name: Tests, guards and the set to publish
+      run: sbt -batch dist ci checkPublishedSet
+
+    - name: Publish to Maven Central
+      run: sbt -batch ci-release
+      env:
+        # PGP_SECRET: the armored private key in base64; PGP_PASSPHRASE: its passphrase.
+        # SONATYPE_*: the Central Portal's user token pair, not its login.
+        PGP_SECRET: ${{ secrets.PGP_SECRET }}
+        PGP_PASSPHRASE: ${{ secrets.PGP_PASSPHRASE }}
+        SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
+        SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
+
+  # A job of its own: this one may write to the repository and sees no secret, `publish` holds the
+  # signing key and may not write. It runs only once Central has the artifacts.
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        fetch-depth: 0
+        fetch-tags: true
+        persist-credentials: false
+    - name: Set up JDK 17
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+        cache: 'sbt'
+    - name: Set up sbt
+      uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895  # v1.6.1
+    # No token in this step: it runs the build.
+    - name: Write the notes and build the command line
+      env:
+        VERSION: ${{ github.ref_name }}
+      run: |
+        set -euo pipefail
+        sbt -batch "guards/run release-notes $VERSION target/release-notes.md" dist
+        cp cli/target/sigma.jar "sigma-$VERSION.jar"
+    # `gh` is on the runner, so no third-party action holds the token that can write here.
+    - name: Create the GitHub Release
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        VERSION: ${{ github.ref_name }}
+      run: |
+        set -euo pipefail
+        gh release create "$VERSION" "sigma-$VERSION.jar" --repo "$GITHUB_REPOSITORY" \
+          --title "$VERSION" --verify-tag --notes-file target/release-notes.md

@@ -228,6 +228,9 @@ rule, because a check that read nothing has proved nothing: `checkDependencyPins
 module list that names no netty artifact, and `checkSourceRules` on a tree with no
 `src/main/scala`.
 
+`.github/workflows/release.yml` publishes a release when a version tag is pushed: see
+*Versions and releases* below.
+
 `.github/workflows/pages.yml` builds this site and publishes it to GitHub Pages. It runs
 only when started by hand, and does nothing until the repository's Pages source is set to
 *GitHub Actions*. How the site is built and deployed is maintainer material, kept out of
@@ -236,22 +239,32 @@ the site: `docs/README.md` in the repository (SIGMA D_0040).
 ### Versions and releases
 
 **The version is never written down** (SIGMA F_0018, METHODOLOGY §12.1). sbt-dynver derives it
-from git, and `sbt print version` shows it. Only tags of the form `vX.Y.Z` are
-releases; between them the version reads `<last release>+<commits>-<sha>-SNAPSHOT`, and
-`0.0.0+…-SNAPSHOT` before the first release. Milestone tags — the historical
-`0.0.0-M2` … `0.0.0-M41`, then `X.Y.Z-M#` — carry no `v` and are markers only: dynver
-never reads them.
+from git, and `sbt print version` shows it. A release is a tag that is the bare version,
+`1.0.0`; between releases the version reads `<last release>+<commits>-<sha>-SNAPSHOT`, and
+`0.0.0+…-SNAPSHOT` before the first one. dynver reads every tag that starts with a digit, so a
+tag that is not a release must not start with one.
 
-Releasing is `git tag vX.Y.Z && git push origin vX.Y.Z` and nothing else, so the tag
-and the artifact cannot disagree. The version is stamped into every project file SIGMA
-writes (`BuildInfo.version`) and printed by the CLI banner; both read the one derived
-value. A CI job that needs the version — the publish job — must check out with
-`fetch-depth: 0`, or it sees no tags.
+To release, write the version's section in `CHANGELOG.md` under `## 1.0.0`, commit it, then run
+`git tag 1.0.0 && git push origin 1.0.0`. The tag starts `.github/workflows/release.yml`:
 
-**Binary compatibility** (SIGMA F_0019). The eight library modules (`core`, `dsl`, `persistence`,
-`generators`, `runtime`, `hmi-core`, and since SIGMA D_0007 `opc` and `hmi`) declare `versionScheme := early-semver`, and
-`sbt mimaReportBinaryIssues` — a CI step — checks them against the previous `vX.Y.Z`
-release, which sbt-dynver reads from the tags; nobody edits a baseline. Before the first
+1. It stops if the changelog has no section for the version.
+2. It runs `sbt dist ci checkPublishedSet`: the suite, the guards and the set to publish.
+3. It signs the libraries and publishes them to Maven Central, where a version can never be
+   replaced.
+4. A second job creates the GitHub Release, with the changelog section as its text and the
+   command line attached as `sigma-1.0.0.jar`.
+
+The signing key and the Central token are repository secrets, which only step 3 sees. The
+workflow *Check release secrets*, started by hand, tells whether they are valid and publishes
+nothing.
+
+The version is stamped into every project file SIGMA writes (`BuildInfo.version`) and printed by
+the CLI banner; both read the one derived value. A CI job that needs the version must check out
+with `fetch-depth: 0`, or it sees no tags.
+
+**Binary compatibility** (SIGMA F_0019). The library modules (listed under *Using SIGMA as a
+library*) declare `versionScheme := early-semver`, and `sbt mimaReportBinaryIssues` — a CI
+step — checks them against the previous `X.Y.Z` release, which sbt-dynver reads from the tags; nobody edits a baseline. Before the first
 release there is nothing to compare and the step says so. Two consequences: **a release
 tag must be published** (SIGMA D_0007), because MiMa downloads the previous release and fails
 when it cannot; and a reported break decides the next number — a minor bump under
@@ -289,7 +302,7 @@ version `sbt print version` shows; depend on it with
 sbt 1.x resolve with, reads `ivy2Local` only when told to: add `resolvers += Resolver.ivyLocal`
 (or `--repository ivy2Local` to scala-cli), or a local publish looks like a missing artifact
 (SIGMA §5.20). **`sbt checkPublishedSet`** runs `publishLocal` and then a guard that the local
-repository holds exactly the library set at that version, each POM with its SCM, its URL and
+repository holds exactly the library set at that version, `sigma-hmi` with its browser bundle and each POM with its SCM, its URL and
 the licence `build.sbt`'s `publishedModules` pins it to (`gpl`, `agpl`, `agpl-exception`,
 `commercial`), an exception module's POM quoting the output exception, every GPL and AGPL POM
 the EPL-2.0 linking permission — pushing nothing.

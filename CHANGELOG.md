@@ -1,0 +1,29 @@
+# Changelog
+
+What each release changes for someone who uses SIGMA. Releases are tagged with the bare version,
+`1.0.0`, and follow early-semver: from 1.0.0 on, a patch release keeps the libraries binary
+compatible, and a minor one may not.
+
+A release's section below, under `## <version>`, is also its GitHub Release's text.
+
+## Unreleased
+
+The first public release, to be 1.0.0. It needs JDK 17 or later.
+
+- **The model**: ISA-88 process cells, units, equipment and control modules, classes and
+  instances, phases, conditions, controllers and the interfaces between them, with a validator
+  that reports every error at once.
+- **The Scala DSL** to author a project, and project folders stored as versioned JSON, with XML
+  and Scala exports.
+- **Code generation**: IEC 61131-3 Structured Text with its OPC tag list, a Markdown
+  specification, and the project as Scala source. Structured Text edited outside SIGMA can be
+  read back into the project.
+- **Simulation** of every unit of a cell on one clock, with scenarios that pass or fail, behind
+  an OPC UA server.
+- **The web interface** to edit, simulate and monitor a project from the browser.
+- **The command line**, `sigma.jar`, with an interactive mode.
+- **OPC UA and Modbus TCP clients** as libraries of their own, `sigma-signals` and `sigma-comm`,
+  usable without the model.
+
+The modules are under the AGPL-3.0, `sigma-signals` and `sigma-comm` under the GPL-3.0. The code
+SIGMA generates is yours, under terms of your choice.

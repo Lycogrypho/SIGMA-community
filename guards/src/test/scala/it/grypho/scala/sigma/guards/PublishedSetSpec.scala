@@ -64,6 +64,23 @@ class PublishedSetSpec extends AnyFunSpec with Matchers with LoneElement:
     PublishedSet.parsePins("a_3=agpl, b_3=gpl") shouldBe Right(Map("a_3" -> "agpl", "b_3" -> "gpl"))
     PublishedSet.parsePins("a_3=agpl,b_3") shouldBe Left(Vector("'b_3' is not <module>=<licence>"))
 
+  /** `sigma-hmi_3` at 1.0 with a JAR of `entries`; no JAR for `None`. */
+  private def hmiRepo(entries: Option[Seq[String]]): Path =
+    val root = repo((PublishedSet.HmiModule, "1.0", full))
+    entries.foreach { names =>
+      val jars = Files.createDirectories(root.resolve("it.grypho").resolve(PublishedSet.HmiModule).resolve("1.0").resolve("jars"))
+      val zip  = new java.util.zip.ZipOutputStream(Files.newOutputStream(jars.resolve(s"${PublishedSet.HmiModule}.jar")))
+      try names.foreach { n => zip.putNextEntry(new java.util.zip.ZipEntry(n)); zip.closeEntry() }
+      finally zip.close()
+    }
+    root
+
+  it("fails an HMI library without the browser bundle, which git ignores (D_0005)"):
+    val pins = Map(PublishedSet.HmiModule -> "agpl")
+    PublishedSet.problems(hmiRepo(Some(Seq("a.class", PublishedSet.UiBundle))), "it.grypho", "1.0", pins) shouldBe empty
+    PublishedSet.problems(hmiRepo(Some(Seq("a.class"))), "it.grypho", "1.0", pins).loneElement should include("sbt buildUi")
+    PublishedSet.problems(hmiRepo(None), "it.grypho", "1.0", pins).loneElement should include("has no JAR")
+
   it("answers through the guards' entry point"):
     Guards.run(List("published-set", repo(("a_3", "1.0", full)).toString, "it.grypho", "1.0", "a_3=agpl")).isRight shouldBe true
     Guards.run(List("published-set", repo(("a_3", "1.0", full)).toString, "it.grypho", "1.0", "a_3")).isLeft shouldBe true

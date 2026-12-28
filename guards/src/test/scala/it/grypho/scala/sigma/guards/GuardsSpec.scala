@@ -17,7 +17,7 @@ class GuardsSpec extends AnyFunSpec with Matchers:
   it("names every subcommand in its usage"):
     val usage = Guards.run(Nil).swap.getOrElse("")
     for g <- List("ui-literals check", "ui-literals snapshot", "dependency-pins", "source-rules",
-                  "doc-warnings", "doc-links", "action-pins", "pages-paths", "published-set") do
+                  "doc-warnings", "doc-links", "action-pins", "pages-paths", "published-set", "release-notes") do
       usage should include(s"guards $g")
 
   it("fails dependency-pins on a module list that names no artifact of the organization (SIGMA F_0156)"):

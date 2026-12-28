@@ -68,8 +68,26 @@ object PublishedSet:
               s"$module's POM does not quote the EPL-2.0 linking permission")).flatten
         wrong ++ unquoted
 
-  /** Every difference from the expected set, every POM lacking metadata and every licence other
-    * than its pin; empty when sound. `expected` maps each module to its licence code. */
+  /** The library that serves the web interface. */
+  val HmiModule: String = "sigma-hmi_3"
+
+  /** The browser bundle inside [[HmiModule]]'s JAR. Git ignores it and `sbt buildUi` writes it, so a
+    * publish from a fresh checkout would leave it out, and the release could not be replaced (D_0005). */
+  val UiBundle: String = "sigma-ui/main.js"
+
+  /** What is wrong with [[HmiModule]]'s JAR in the version folder `dir`. */
+  private def bundleProblems(dir: Path): Vector[String] =
+    val jar = dir.resolve("jars").resolve(s"$HmiModule.jar")
+    if !Files.exists(jar) then Vector(s"$HmiModule has no JAR")
+    else
+      val zip = new java.util.zip.ZipFile(jar.toFile)
+      try
+        if Option(zip.getEntry(UiBundle)).isDefined then Vector.empty
+        else Vector(s"$HmiModule's JAR has no $UiBundle: run `sbt buildUi` before publishing")
+      finally zip.close()
+
+  /** Every difference from the expected set, every POM lacking metadata, every licence other
+    * than its pin and an HMI without its browser bundle; empty when sound. `expected` maps each module to its licence code. */
   def problems(repo: Path, organization: String, version: String, expected: Map[String, String]): Vector[String] =
     val found = published(repo, organization, version)
     val extra = (found -- expected.keySet).toVector.sorted.map(m => s"$m is published, and is no library")
@@ -81,7 +99,11 @@ object PublishedSet:
         val text = Files.readString(pom)
         missingMetadata(text).map(e => s"$m's POM has no <$e>") ++ licenceProblems(m, text, expected(m))
     }
-    extra ++ absent ++ metadata
+    val bundle =
+      if (found intersect expected.keySet).contains(HmiModule) then
+        bundleProblems(repo.resolve(organization).resolve(HmiModule).resolve(version))
+      else Vector.empty
+    extra ++ absent ++ metadata ++ bundle
 
   /** `module=code,module=code`, as `build.sbt` passes the pins, or each entry that does not read. */
   def parsePins(text: String): Either[Vector[String], Map[String, String]] =

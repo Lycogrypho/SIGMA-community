@@ -3,17 +3,17 @@ import org.scalajs.jsenv.jsdomnodejs.JSDOMNodeJSEnv
 
 ThisBuild / organization := "it.grypho.scala.sigma"
 // SIGMA F_0018 — no `version :=` here: sbt-dynver derives it from git. Releases are
-// tagged `vX.Y.Z` and are the only tags it reads; the milestone tags
-// (`0.0.0-M41`, then `X.Y.Z-M#`) are markers without the prefix, so they never
-// become a version. Between release tags the version is
-// `<last>+<commits>-<sha>-SNAPSHOT`, and `0.0.0+…` before the first one. It is
-// stamped into every project file SIGMA writes (`BuildInfo.version`).
+// tagged with the bare version, `X.Y.Z` (D_0005, METHODOLOGY §12.1). dynver reads every tag that
+// starts with a digit, so a tag that is not a release must not start with one. Between release
+// tags the version is `<last>+<commits>-<sha>-SNAPSHOT`, and `0.0.0+…` before the first one. It
+// is stamped into every project file SIGMA writes (`BuildInfo.version`).
+ThisBuild / dynverVTagPrefix        := false
 ThisBuild / dynverSonatypeSnapshots := true
 
 // SIGMA F_0019 — modules that are not libraries have no MiMa baseline by design, and the
 // libraries have none before the first release tag. Both are legitimate, so a
 // missing baseline is not an error; `librarySettings` below supplies one as soon
-// as a `vX.Y.Z` tag exists.
+// as an `X.Y.Z` tag exists.
 ThisBuild / mimaFailOnNoPrevious := false
 // 3.9.0 since SIGMA F_0038 (2026-10-04). It was held at 3.8.4 while the version was
 // spelled as a `target/scala-3.8.4/` path in twenty-odd places; the fat-JAR now
@@ -233,7 +233,7 @@ lazy val librarySettings = Seq(
 )
 
 // ── Publishing: metadata, licences, destination (SIGMA D_0007; SIGMA DesignNotes §5.41) ────────────
-// Prepared, not published: the first `v*` tag push is the maintainer's step, and a
+// Prepared, not published: the first tag push is the maintainer's step (release.yml), and a
 // released version is a one-way door. `licenses` is per module (GPL, AGPL with or without the
 // output exception, commercial), so it is set by the licence settings below, never at ThisBuild.
 ThisBuild / homepage             := Some(url("https://github.com/Lycogrypho/SIGMA-community"))
@@ -546,8 +546,9 @@ addCommandAlias("testAll",   "; test; uiTest; e2eTest")
 // Exactly what CI's `build` job runs, in its order (METHODOLOGY §12.1, SIGMA D_0091). The workflow
 // keeps one step per command so its summary shows which layer failed; `ci` is the same sequence.
 addCommandAlias("ci",        "; test; uiTest; checks; mimaReportBinaryIssues")
-// SIGMA D_0007 — what a release would publish, checked locally: never pushes anything.
-addCommandAlias("checkPublishedSet", "; publishLocal; checkPublishedSetOnly")
+// SIGMA D_0007 — what a release would publish, checked locally: never pushes anything. `buildUi`
+// first, because sigma-hmi is published with the browser bundle and git ignores it (D_0005).
+addCommandAlias("checkPublishedSet", "; buildUi; publishLocal; checkPublishedSetOnly")
 // Every repository guard, after the guards' own tests: what CI runs, in one
 // command a contributor can run too (SIGMA F_0020). Each guard is a forked run, so a
 // failing one fails the alias and the rest still get their turn on the next try.

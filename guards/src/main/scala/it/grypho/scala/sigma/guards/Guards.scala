@@ -26,7 +26,8 @@ object Guards:
     "doc-links [open|pro]",
     "action-pins",
     "pages-paths",
-    "published-set <ivy-repo> <organization> <version> <module=licence,module=licence,...>"
+    "published-set <ivy-repo> <organization> <version> <module=licence,module=licence,...>",
+    "release-notes <version> <out.md>"
   ).mkString("usage: guards ", "\n       guards ", "")
 
   def main(args: Array[String]): Unit =
@@ -88,5 +89,9 @@ object Guards:
           if found.nonEmpty then Left(s"checkPublishedSet: ${found.size} problem(s) in $repo:\n  " + found.mkString("\n  "))
           else Right(s"checkPublishedSet: exactly the ${expected.size} libraries at $version, each POM with its " +
             "pinned licence, SCM and URL")
+
+    // D_0005 — the changelog section a release tag publishes as its notes; none, no release.
+    case "release-notes" :: version :: out :: Nil =>
+      ReleaseNotes.write(Path.of("").toAbsolutePath, version, Path.of(out))
 
     case _ => Left(Usage)

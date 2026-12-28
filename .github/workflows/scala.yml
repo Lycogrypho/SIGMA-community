@@ -7,9 +7,8 @@ name: Scala CI
 
 on:
   push:
+    # Not on tags: a release tag starts release.yml, which runs the same suite before publishing.
     branches: [ "main" ]
-    # SIGMA D_0007 — a release is a `vX.Y.Z` tag (SIGMA F_0018).
-    tags: [ "v*" ]
   pull_request:
     branches: [ "main" ]
   schedule:
@@ -88,7 +87,7 @@ jobs:
     - name: Run repository guards
       run: sbt checks
 
-    # The library modules against the previous `vX.Y.Z` release (SIGMA F_0019). Until
+    # The library modules against the previous `X.Y.Z` release (SIGMA F_0019). Until
     # the first release tag there is no baseline, and the step says so and passes.
     - name: Check binary compatibility
       run: sbt mimaReportBinaryIssues
