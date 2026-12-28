@@ -23,8 +23,22 @@ object HostileTextFixture:
       ProcessUnit("U_01", hostile, ConditionCatalog(Map.empty), Vector(em),
         Phases(PhaseModelKind.StateMachine, Vector(fill)))))))
 
-  def files(gen: Generator): Vector[GeneratedFile] =
-    Generator.source(gen, project).fold(errs => fail(errs.mkString("; ")), gen.generate)
+  /** A `CM_AC` whose input, CV and output aliases are the user's text, and an input reading a module
+    * no unit has, named the same way (F_0012). */
+  val acProject: SigmaProject =
+    val ac = AcConfig(AcId(java.util.UUID.fromString("0b6f1d2e-3c4a-4e5f-8a9b-1c2d3e4f5a6b")), kind = "house-kind", aca = "edge-1",
+      inputs  = Vector(AcInput(hostile, CmRef(Tag("LT_01"))), AcInput("gone", CmRef(Tag(hostile)))),
+      cvs     = Vector(AcCv(hostile, "%", Map(hostile -> 1.0))),
+      outputs = Vector(AcOutput(hostile, CmRef(Tag("SC_01")))))
+    val em = EquipmentModule("EM_01", "skid", controlModules = Vector(
+      PrimitiveCM(CmType.AI, Tag("LT_01"), "level"), PrimitiveCM(CmType.AO, Tag("SC_01"), "speed"),
+      PrimitiveCM(CmType.AC, Tag("AC_01"), "control", ac = Some(ac))), states = Vector(State("idle", Vector.empty)))
+    SigmaProject(cells = Vector(ProcessCell("AcCell", "", Vector(
+      ProcessUnit("U_01", "", ConditionCatalog(Map.empty), Vector(em), Phases(PhaseModelKind.StateMachine, Vector.empty))))),
+      acas = Vector(AcaInstance("edge-1")))
+
+  def files(gen: Generator, of: SigmaProject = project): Vector[GeneratedFile] =
+    Generator.source(gen, of).fold(errs => fail(errs.mkString("; ")), gen.generate)
 
   /** `st` with its comments and string literals blanked: what a compiler reads as code. */
   def code(st: String): String =
@@ -48,8 +62,8 @@ object HostileTextFixture:
         i += 1
     sb.toString
 
-  def neverCode(gen: Generator, ext: String): Unit =
-    val texts = files(gen).filter(_.path.endsWith(ext))
+  def neverCode(gen: Generator, ext: String, of: SigmaProject = project): Unit =
+    val texts = files(gen, of).filter(_.path.endsWith(ext))
     texts should not be empty
     texts.foreach { f =>
       withClue(s"${f.path}: ")(code(f.content) should not include Payload)

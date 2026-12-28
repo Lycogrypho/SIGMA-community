@@ -35,9 +35,11 @@ private[generators] object CmWiring:
     * terms over the inputs' live values, each output's AO value — what it tracks while inactive.
     * The slots are [[AcRecord]]'s, in the order of the configuration's lists. */
   private def advanced(a: AcConfig, rec: String, read: String => Option[String]): Vector[String] =
-    def wire(target: String, what: String, tag: Tag) = read(tag.value).fold(
-      s"(* SIGMA:TODO $rec.$target: $what '${tag.value}' resolves to nothing, so nothing is wired *)")(
-      e => s"$rec.$target := $e;  (* $what '${tag.value}' *)")
+    def wire(target: String, what: String, tag: Tag) =
+      // F_0012 — the alias in `what` and the tag are the user's text, escaped here for every caller.
+      val said = GeneratedText.comment(s"$what '${tag.value}'")
+      read(tag.value).fold(s"(* SIGMA:TODO $rec.$target: $said resolves to nothing, so nothing is wired *)")(
+        e => s"$rec.$target := $e;  (* $said *)")
     val inputs = a.inputs.zipWithIndex.map((i, k) => wire(s"Input${k + 1}_Live", s"input '${i.alias}' reads", i.source.tag))
     val cvs = a.cvs.zip(AcRecord.terms(a)).zipWithIndex.map { case ((c, terms), k) =>
       val sum = terms.zipWithIndex.map { case ((w, slot), j) =>

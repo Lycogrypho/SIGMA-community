@@ -13,6 +13,9 @@ class HostileTextSpec extends AnyFunSpec with Matchers:
   describe("Structured Text"):
     it("keeps the user's text inside comments and string literals"):
       neverCode(StGenerator, ".st")
+    // F_0012 — the wiring's comments held the input and output aliases, and an unresolved tag, raw.
+    it("keeps a CM_AC's aliases and tags inside comments"):
+      neverCode(StGenerator, ".st", acProject)
     it("escapes a string literal as IEC 61131-3 does"):
       files(StGenerator).map(_.content).mkString should include("$'a$' $$1")
 

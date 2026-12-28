@@ -22,7 +22,8 @@ trait AcContractPort:
   /** The contract's version, `MAJOR.MINOR`, or none when no contract stands behind the port. */
   def version: Option[String]
 
-  /** The pattern a member's alias matches, or none to check none. */
+  /** The pattern a member's alias matches; with none, an alias is a plain identifier
+    * ([[AcContract.isAlias]]). */
   def aliasPattern: Option[Regex]
 
   /** The names an alias may not be. */

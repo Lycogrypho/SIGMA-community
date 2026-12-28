@@ -47,6 +47,22 @@ class AcOpenContractSpec extends AnyFunSpec with Matchers:
     it("validates without one, though no contract has its kind or its mode"):
       open(project.validate.left.map(_.map(_.message))) shouldBe Right(project)
 
+    // F_0012 — the grammar went unchecked with the contract, and an alias is written into code.
+    it("still refuses an input, CV or output alias that is not an identifier"):
+      def withAc(f: AcConfig => AcConfig) = project.copy(cells = Vector(cell.copy(units = Vector(unit.copy(
+        equipmentModules = unit.equipmentModules.map(em => em.copy(controlModules = em.controlModules.map {
+          case p: PrimitiveCM => p.copy(ac = p.ac.map(f))
+          case other          => other
+        })))))))
+      val bad = "x *) Q := TRUE; (*"
+      Seq[AcConfig => AcConfig](
+        a => a.copy(inputs = a.inputs.map(_.copy(alias = bad))),
+        a => a.copy(cvs = Vector(AcCv(bad, "%", Map("L" -> 1.0)))),
+        a => a.copy(outputs = a.outputs.map(_.copy(alias = bad)))
+      ).foreach { f =>
+        open(withAc(f).validate).left.getOrElse(Nil).map(_.message).exists(_.contains(s"alias '$bad' is not an identifier")) shouldBe true
+      }
+
     it("still takes a mode as a whole number"):
       val half = project.copy(cells = Vector(cell.copy(units = Vector(unit.copy(equipmentModules =
         unit.equipmentModules.map(em => em.copy(states = em.states.map(s => s.copy(commands = s.commands.map(c =>

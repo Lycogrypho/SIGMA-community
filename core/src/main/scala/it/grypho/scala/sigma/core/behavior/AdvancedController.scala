@@ -34,8 +34,13 @@ object AcContract:
   def InputRoles: Vector[String] = AcContractPort.current.inputRoles
   def CvRoles: Vector[String]    = AcContractPort.current.cvRoles
 
-  /** Whether `s` is an alias the contract accepts; any is, with no contract. */
-  def isAlias(s: String): Boolean    = AliasPattern.forall(_.matches(s))
+  /** An alias's grammar with no contract to give one (F_0012): an alias is written into generated
+    * code, so it is an identifier whatever is installed. An installed contract's own pattern
+    * replaces this one. */
+  private val Identifier: Regex = "[A-Za-z][A-Za-z0-9_]*".r
+
+  /** Whether `s` is an alias: one the contract accepts, or an identifier with no contract. */
+  def isAlias(s: String): Boolean    = AliasPattern.getOrElse(Identifier).matches(s)
   def isReserved(s: String): Boolean = Reserved(s)
 
   /** A code list of the contract — `mode`, `station`, `phase`, `refusal`, `event`, `result` or

@@ -1109,8 +1109,8 @@ simulated records carry, is `AcEntryChecksum.current`, because its computation s
 `META-INF/services/it.grypho.scala.sigma.core.behavior.AcContractPort` and
 `…AcEntryChecksum`; the commercial advanced-control module provides both, with the contract
 files. Two providers are a packaging error. With none, the defaults have no contract:
-a `CM_AC` validates without its kind, parameters or aliases being checked, a code is any whole
-number, the record's contract major and checksum are 0, a SCADA export writes no code list,
+a `CM_AC` validates without its kind or parameters being checked, its aliases need only be
+identifiers, a code is any whole number, the record's contract major and checksum are 0, a SCADA export writes no code list,
 and the editor takes the kind as free text. Validation does not say so;
 `AcContractPort.absence` does, for a project that runs a `CM_AC`: a line in each generate run's
 notes (`GenerateResult.notes`, printed by the CLI, returned by the HMI's route) and the HMI's
