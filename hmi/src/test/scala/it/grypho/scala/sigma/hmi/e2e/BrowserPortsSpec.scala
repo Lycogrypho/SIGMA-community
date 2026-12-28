@@ -17,11 +17,13 @@ import java.net.URI
   */
 class BrowserPortsSpec extends AnyFunSpec with Matchers:
 
+  /** True when nothing listens on `port`. The probe keeps the platform's default
+    * `SO_REUSEADDR` (F_0044): switched off, Linux also refuses the bind for a closed
+    * connection still in TIME_WAIT, which every server that has answered a request leaves. */
   private def isFree(port: Int): Boolean =
     try
       val probe = new ServerSocket()
       try
-        probe.setReuseAddress(false)
         probe.bind(new InetSocketAddress("127.0.0.1", port))
         true
       finally probe.close()
@@ -111,3 +113,10 @@ class BrowserPortsSpec extends AnyFunSpec with Matchers:
         httpStatus(port, "/api/project") shouldBe 200
       }
       withClue("withServer must stop the server it started: ") { isFree(port) shouldBe true }
+
+    // The other half of `isFree`: it must still tell a server that was never stopped.
+    it("finds the port taken while the server is up"):
+      BrowserFixture.withServer(E2EFixture.project) { hmi =>
+        httpStatus(hmi.boundPort, "/api/project") shouldBe 200
+        isFree(hmi.boundPort) shouldBe false
+      }

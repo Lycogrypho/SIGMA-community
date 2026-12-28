@@ -260,13 +260,14 @@ final class OpcServer private[opc] (
         awaitPortRelease(System.nanoTime() + OpcServer.PortReleaseTimeoutMs * 1000000L)
     }
 
-  /** True when [[boundPort]] can be bound right now — the direct question, asked
-    * with `SO_REUSEADDR` off so the answer is not a false positive. */
+  /** True when [[boundPort]] can be bound right now — the direct question, asked with
+    * the platform's default `SO_REUSEADDR`, as the next `start` binds. On Linux that is
+    * on: a live listener still refuses the bind, and a closed connection in TIME_WAIT
+    * does not (F_0044). On Windows it is off, where on could share a live port. */
   private def portIsFree: Boolean =
     try
       val probe = new java.net.ServerSocket()
       try
-        probe.setReuseAddress(false)
         probe.bind(new java.net.InetSocketAddress(config.host, boundPort))
         true
       finally probe.close()

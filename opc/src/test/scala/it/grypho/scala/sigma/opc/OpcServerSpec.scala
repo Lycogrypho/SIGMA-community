@@ -78,6 +78,20 @@ class OpcServerSpec extends AnyFunSpec with Matchers:
             try client.disconnect() catch case _: Exception => ()
           noException should be thrownBy server.stop()
 
+    // F_0044: on Linux the closed connection of a client still attached stays in TIME_WAIT
+    // on the server's port; taking that for a listener made `stop` wait out its whole limit.
+    it("does not wait out the port-release limit when a client is still connected"):
+      val server = new OpcServer(OpcServerConfig(port = 0, serverName = "sigma-stop-connected"))
+      server.start()
+      val client = OpcUaClient.create(server.endpointUrl)
+      try
+        client.connect()
+        val before = System.nanoTime()
+        server.stop()
+        (System.nanoTime() - before) / 1000000L should be < OpcServer.PortReleaseTimeoutMs
+      finally
+        try client.disconnect() catch case _: Exception => ()
+
     it("releases the port by the time stop returns"):
       val server = new OpcServer(OpcServerConfig(port = 0, serverName = "sigma-release"))
       server.start()
@@ -86,7 +100,6 @@ class OpcServerSpec extends AnyFunSpec with Matchers:
       // which is the whole defect SIGMA §1.11 describes.
       val probe = new java.net.ServerSocket()
       try
-        probe.setReuseAddress(false)
         noException should be thrownBy
           probe.bind(new java.net.InetSocketAddress("0.0.0.0", server.boundPort))
       finally probe.close()
