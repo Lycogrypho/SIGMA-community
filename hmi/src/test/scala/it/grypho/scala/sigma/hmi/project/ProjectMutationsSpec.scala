@@ -49,6 +49,14 @@ class ProjectMutationsSpec extends AnyFunSpec:
       assert(res.isLeft)
       assert(res.left.exists(_.contains("GhostCellClass")))
 
+    // F_0014 — the edit gate, over the same check.
+    it("rejects a number that is not finite"):
+      val high = Condition.OverThreshold(Tag("LT-NAN"), Threshold.Literal(Double.NaN))
+      val p = proj.copy(cells = proj.cells.map(c => c.copy(units = c.units.map(u =>
+        u.copy(conditions = ConditionCatalog(u.conditions.byName + ("notANumber" -> high)))))))
+      val res = ProjectMutations.validate(p)
+      assert(res.left.exists(m => m.contains("'notANumber'") && m.contains("finite")), res)
+
     it("accepts a project whose class references all resolve"):
       val ec = EmClass("Valve", Vector.empty, Vector(CmShape(CmType.DO, "cmd", "v")),
         Vector(State("open", Vector.empty)))

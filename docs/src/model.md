@@ -310,6 +310,10 @@ address, and the backends only spell it.
 | `SigmaProject.validate` | `processCell` on every cell, `classCatalog`, `ioMap` per controller (when there is an I/O map), `scenarios`, `unitModes`, `controllers` (with interfaces and devices) | `sigma validate`, and any caller holding a whole project |
 | `ProjectMutations.validate` | `processCell`, `classCatalog`, `paramOverrides`, `controllers` (with interfaces and devices) | every edit made in the HMI editor or the REPL |
 
+`processCell`, `classCatalog` and `scenarios` each refuse a number that is NaN or infinite, and so
+do the JSON and XML decoders: no comparison with NaN holds, so an interlock against it would never
+trip.
+
 The edit gate does not check scenarios, the I/O map or modes, so an edit that renames something
 a scenario stores has to ask for the scenario check explicitly. `Validate.processCell` does not
 resolve class-bound structure — that is `Flatten`'s job — and `controllers` is run on the

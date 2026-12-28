@@ -37,6 +37,7 @@ object XmlCodecs:
   def decodeXml(xml: String): Either[DecodeError, SigmaProject] =
     // SIGMA F_0147 — the walks below recurse a level at a time; a document too deep is refused first.
     Nesting.check(xml, xml = true).left.map(DecodeError.ParseError(_)).flatMap(_ => decodeXmlBounded(xml))
+      .flatMap(SigmaProject.finite)
 
   private def decodeXmlBounded(xml: String): Either[DecodeError, SigmaProject] =
     try

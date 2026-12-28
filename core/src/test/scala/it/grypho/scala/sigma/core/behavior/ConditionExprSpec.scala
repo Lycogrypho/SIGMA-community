@@ -119,6 +119,14 @@ class ConditionExprSpec extends AnyFunSpec with Matchers:
       parse("")         shouldBe a[Left[?, ?]]
       parse("!")        shouldBe a[Left[?, ?]]
 
+    // F_0014 — toDoubleOption reads all of these, and a comparison with NaN never holds.
+    it("rejects a number that is not finite"):
+      Seq("NaN", "Infinity", "-Infinity", "1e999").foreach { n =>
+        Seq(s"over(LT-01, $n)", s"below(LT-01, $n)", s"timer(dwell, $n)", s"square(1000, $n)").foreach { text =>
+          withClue(s"$text: ")(parse(text) shouldBe a[Left[?, ?]])
+        }
+      }
+
     it("points at the offending character"):
       val err = parse("a && )").left.getOrElse(fail("expected an error"))
       err.render("a && )") should include("^")

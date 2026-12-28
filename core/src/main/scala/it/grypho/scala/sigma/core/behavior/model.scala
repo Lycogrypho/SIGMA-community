@@ -1131,6 +1131,10 @@ enum ValidationError:
     * the simulation evaluates and a PLC backend writes: entries that each read the one below
     * twice double at every step. */
   case ConditionTooLarge(location: String, name: String, reason: String)
+  /** A number of the model that is NaN or infinite (F_0014): no comparison with NaN holds, so an
+    * interlock against it never trips, and neither has a literal in a PLC language. `field` is the
+    * path to it under `location`. See [[FiniteNumbers]]. */
+  case NonFiniteNumber(location: String, field: String, value: String)
   /** A condition whose name is almost one of the reserved PackTags names — a
     * different case, separator or a one-letter slip (M42.16b).
     *
@@ -1247,6 +1251,7 @@ enum ValidationError:
     case ConditionCycle(loc, path)                =>
       s"$loc: condition reference cycle ${path.mkString(" → ")}"
     case ConditionTooLarge(loc, name, reason)     => s"$loc: condition '$name' $reason"
+    case NonFiniteNumber(loc, field, value)       => s"$loc: $field is $value, where a finite number is expected"
     case ReservedConditionNearMiss(loc, name, reserved) =>
       val member = PackTagRegistry.reservedConditions.toMap.getOrElse(reserved, reserved)
       s"$loc: '$name' is not the reserved condition '$reserved', which drives PackTags " +
@@ -1361,7 +1366,7 @@ object Validate:
         }
       yield e
     result(catalog, unitClassErrors ++ emClassErrors ++ cellClassErrors ++ cellRefErrors ++ interfaceErrors ++
-      classPhaseErrors ++ classChildErrors)
+      classPhaseErrors ++ classChildErrors ++ FiniteNumbers.errors("class catalog", catalog))
 
   /** The PackML unit modes of a project, and their guards against every unit (M42.11).
     *
@@ -1489,7 +1494,8 @@ object Validate:
     *
     * Also rejects sibling names that would generate colliding artifacts (1.10): unit ids
     * within the cell, phase names within a unit, EM ids among siblings at every nesting
-    * level, and CM tags across the cell (they share one `globals` block).
+    * level, and CM tags across the cell (they share one `globals` block); and any number that is
+    * NaN or infinite (F_0014).
     */
   def processCell(cell: ProcessCell): Either[List[ValidationError], ProcessCell] =
     val errors = cell.units.flatMap(unitErrors)
@@ -1500,7 +1506,7 @@ object Validate:
       collisionErrors(s"cell '${cell.name}' / CM tags",
         cell.units.flatMap(u => flattenCmTags(u.equipmentModules).toVector))
 
-    result(cell, errors.toList ++ unitIdErrors ++ cmTagErrors)
+    result(cell, errors.toList ++ unitIdErrors ++ cmTagErrors ++ FiniteNumbers.errors(s"cell '${cell.name}'", cell))
 
   private def unitErrors(u: ProcessUnit): List[ValidationError] =
     val emPathMap  = buildEmPathMap(u.equipmentModules)
@@ -2421,6 +2427,7 @@ object Validate:
              err(s"expects unknown outer state '${e.outerState}'")
         ++ sc.expectations.filter(_.tick > sc.ticks).toList.map: e =>
              err(s"expects at tick ${e.tick}, but the run is only ${sc.ticks} ticks long")
+        ++ FiniteNumbers.errors(s"scenario '${sc.name}'", sc)
     val dupes = list.map(_.name).groupBy(identity).collect {
       case (n, g) if g.size > 1 => ValidationError.InvalidScenario(n, "duplicate scenario name")
     }.toList

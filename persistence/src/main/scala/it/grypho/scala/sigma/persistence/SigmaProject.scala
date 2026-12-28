@@ -1,7 +1,7 @@
 package it.grypho.scala.sigma.persistence
 
 import it.grypho.scala.sigma.core.behavior.{
-  AcaInstance, AcValidation, AddressGrammar, ClassCatalog, ControllerDecl, ControllerLayout, DeviceInterface, Flatten, Interface, Interfaces,
+  AcaInstance, AcValidation, AddressGrammar, ClassCatalog, ControllerDecl, ControllerLayout, DeviceInterface, FiniteNumbers, Flatten, Interface, Interfaces,
   InterfaceWiring,
   IoInventory,
   IoMap, IoMaps, PlcBrand,
@@ -370,7 +370,15 @@ object SigmaProject:
     */
   def decode(json: String): Either[DecodeError, SigmaProject] =
     // SIGMA F_0147 — every step below recurses a level at a time; a document too deep is refused first.
-    Nesting.check(json, xml = false).left.map(DecodeError.ParseError(_)).flatMap(_ => decodeBounded(json))
+    Nesting.check(json, xml = false).left.map(DecodeError.ParseError(_)).flatMap(_ => decodeBounded(json)).flatMap(finite)
+
+  /** `p`, or a refusal naming each of its numbers that is NaN or infinite (F_0014). Both decoders
+    * end here: a project opened from a folder or given to `sigma simulate` runs unvalidated, and
+    * an interlock against NaN never trips. */
+  private[persistence] def finite(p: SigmaProject): Either[DecodeError, SigmaProject] =
+    FiniteNumbers.errors("project", p) match
+      case Nil  => Right(p)
+      case errs => Left(DecodeError.ParseError(errs.map(_.message).mkString("; ")))
 
   private def decodeBounded(json: String): Either[DecodeError, SigmaProject] =
     import Codecs.given

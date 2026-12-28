@@ -274,7 +274,8 @@ object ConditionExpr:
 
     private def buildLeaf(word: String, as: Vector[String], start: Int): Either[ExprError, Condition] =
       def bad(msg: String) = { i = start; Left(ExprError(msg, start)) }
-      def num(s: String): Option[Double] = s.toDoubleOption
+      // F_0014 — `toDoubleOption` also reads "NaN", "Infinity" and a number too large for a Double.
+      def num(s: String): Option[Double] = s.toDoubleOption.filter(java.lang.Double.isFinite(_))
       def thr(s: String): Option[Threshold] =
         if s.startsWith("$") then Some(Threshold.Param(ParamRef(s.drop(1))))
         else num(s).map(Threshold.Literal.apply)
