@@ -28,9 +28,11 @@ the [cheat sheet](cheatsheet.md); the control-module blocks themselves are speci
   compare them. A controller, or a cell without one, may not be named `alarms` or `interfaces`
   in any case: the SCADA exports write their alarm files in folders of those names, beside a
   folder per controller.
-- **Generation reads the flattened project.** Class-bound units are resolved first, and a
-  project that does not resolve generates nothing. The Scala DSL export is the one exception:
-  it describes the project as authored.
+- **Generation reads the validated, flattened project.** A project that validation refuses, or
+  whose class-bound units do not resolve, generates nothing, and the run says each reason. Two
+  findings do not stop it: an incomplete I/O map, whose missing addresses the code marks
+  `(unbound)`, and a scenario that no longer fits. The Scala DSL export is the one exception: it
+  describes the project as authored, valid or not.
 - **The unit of output is a controller, not a cell.** Each PLC backend writes one folder per
   controller (`st/<controller>/` for Structured Text). A project that
   declares no controller has one per cell, named after it, so its output is laid out as before

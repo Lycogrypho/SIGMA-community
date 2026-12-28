@@ -1,6 +1,6 @@
 package it.grypho.scala.sigma.generators
 
-import it.grypho.scala.sigma.core.behavior.AcContractPort
+import it.grypho.scala.sigma.core.behavior.{AcContractPort, ValidationError}
 import it.grypho.scala.sigma.persistence.SigmaProject
 
 import java.nio.file.Path
@@ -11,8 +11,8 @@ enum GenerateRefused:
   /** The control-module layout asked for is unknown, or the platform has no such layout: the
     * request is wrong. */
   case Layout(message: String)
-  /** The project cannot be generated as it is (a class-bound unit that does not resolve, a
-    * control module with no code): one reason a line. */
+  /** The project cannot be generated as it is (validation refuses it, a class-bound unit does not
+    * resolve, a name is no PLC identifier): one reason a line. */
   case Unresolved(reasons: List[String])
   /** [[GuardedOutput]] refused the files: outside the output folder, two on one path, or edited
     * since SIGMA wrote them. */
@@ -24,7 +24,7 @@ enum GenerateRefused:
 final case class GenerateResult(files: Vector[GeneratedFile], written: Vector[Path], notes: Vector[String] = Vector.empty)
 
 /** The one body of a generate run (SIGMA F_0125), which the CLI's `generate`, the REPL's and the HMI's
-  * route each wrote for themselves: the layout checked, the project resolved by
+  * route each wrote for themselves: the layout checked, the project validated (F_0015) and resolved by
   * [[Generator.source]], the batched layout's indices read from the last run, and every file
   * written through [[GuardedOutput]], recorded in the project folder's manifest. */
 object GenerateRun:
@@ -40,8 +40,30 @@ object GenerateRun:
     val gen = platform.generator
     for
       layout  <- CmLayout.select(gen, platform.name, cmLayout).left.map(GenerateRefused.Layout(_))
+      _       <- sound(gen, project)
       source  <- Generator.source(gen, project).left.map(GenerateRefused.Unresolved(_))
-      files    = gen.generate(source, GenerateOptions(layout, GuardedOutput.previous(outRoot)))
+      files   <- generated(gen, source, GenerateOptions(layout, GuardedOutput.previous(outRoot)))
       written <- if files.isEmpty then Right(Vector.empty)
                  else GuardedOutput.write(outRoot, files, folder, force).left.map(GenerateRefused.Output(_))
     yield GenerateResult(files, written, AcContractPort.absence(project.flattenAll.getOrElse(project).cells).toVector)
+
+  /** Refuses a project the generated code would be wrong for (F_0015): a CLI run, or a project
+    * opened from a folder, reaches here past no gate. A backend that describes the project as
+    * authored takes it as it is. */
+  private def sound(gen: Generator, project: SigmaProject): Either[GenerateRefused, Unit] =
+    val errors = if !gen.wantsFlattened then Nil else project.validate.left.getOrElse(Nil).filter(reachesCode)
+    Either.cond(errors.isEmpty, (), GenerateRefused.Unresolved(errors.map(_.message)))
+
+  /** Whether `e` can make the generated code wrong. An I/O map still being filled does not: the code
+    * says `(unbound)`. Nor does a scenario, which only a simulation reads. */
+  private def reachesCode(e: ValidationError): Boolean = e match
+    case _: ValidationError.UnboundTag | _: ValidationError.OrphanAddress | _: ValidationError.InvalidScenario => false
+    case _ => true
+
+  /** What `gen` generates; the refusals the generators throw, for what no validation knows (a name
+    * that is no PLC identifier, a connection lacking what its protocol needs), are the answer. */
+  private def generated(
+      gen: Generator, source: SigmaProject, options: GenerateOptions
+  ): Either[GenerateRefused, Vector[GeneratedFile]] =
+    try Right(gen.generate(source, options))
+    catch case e: IllegalArgumentException => Left(GenerateRefused.Unresolved(List(e.getMessage)))
