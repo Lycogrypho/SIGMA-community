@@ -126,8 +126,10 @@ contains is described under SCADA exports in [Code generation](generation.md).
 
 `ValueSource` (in `signals`, re-exported by `core.behavior`) is the port the server reads and
 writes through: `read`, `write`, and `subscribe`, which returns a handle to cancel; `readAll` and
-`writeAll` take a set, the latter answering a `WriteResult` per tag. The server subscribes to
-every bound node's value and routes every OPC UA write on a writable node to `write` — a
+`writeAll` take a set, the latter answering a `WriteResult` per tag. Each `subscribe` is a
+subscription of its own. A cancelled one is given no further value, except one that another thread
+is handing to its listener at the moment of the `cancel`. The server subscribes to every
+bound node's value and routes every OPC UA write on a writable node to `write` — a
 write of the node's value that the server accepted, and only that: a value of the wrong type is
 answered `Bad_TypeMismatch` and never reaches the source, as a controller would refuse it too.
 

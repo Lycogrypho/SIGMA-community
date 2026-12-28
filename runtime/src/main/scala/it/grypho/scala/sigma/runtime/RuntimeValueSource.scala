@@ -149,7 +149,12 @@ final class RuntimeValueSource(
   private val reservedByMember: Map[String, String] = PackTagRegistry.reservedConditions.map(_.swap).toMap
   private var _elapsedMs = 0L
   private var _ticker    = Option.empty[java.util.concurrent.ScheduledExecutorService]
-  private val _listeners = mutable.HashMap.empty[Tag, Set[BehaviorSignal => Unit]]
+  /** One subscription, so one function subscribed twice is two of them. `cancelled` is set by
+    * `cancel()` and read before each delivery, since a delivery may hold the entry in the list it
+    * took before the cancel (F_0047). */
+  private final class Entry(val listener: BehaviorSignal => Unit):
+    @volatile var cancelled: Boolean = false
+  private val _listeners = mutable.HashMap.empty[Tag, Vector[Entry]]
   private var _tickCount = 0
   private val _history   = mutable.ArrayDeque.empty[TransitionEvent]
   // SIGMA F_0121 — scans that threw, and the last one's message.
@@ -470,11 +475,13 @@ final class RuntimeValueSource(
         }
 
   def subscribe(tag: Tag, listener: BehaviorSignal => Unit): Subscription =
-    lock.synchronized { _listeners(tag) = _listeners.getOrElse(tag, Set.empty) + listener }
+    val entry = new Entry(listener)
+    lock.synchronized { _listeners(tag) = _listeners.getOrElse(tag, Vector.empty) :+ entry }
     new Subscription:
       def cancel(): Unit = lock.synchronized {
-        _listeners.get(tag).foreach { s =>
-          val remaining = s - listener
+        entry.cancelled = true
+        _listeners.get(tag).foreach { es =>
+          val remaining = es.filterNot(_ eq entry)
           if remaining.isEmpty then _listeners.remove(tag)
           else _listeners(tag) = remaining
         }
@@ -934,5 +941,5 @@ final class RuntimeValueSource(
       .map(s => emStateNames.getOrElse(path, Vector.empty).indexOf(s)).filter(_ >= 0).getOrElse(0)
 
   private def fireListeners(tag: Tag, value: BehaviorSignal): Unit =
-    val toNotify = lock.synchronized(_listeners.getOrElse(tag, Set.empty))
-    toNotify.foreach(_(value))
+    val toNotify = lock.synchronized(_listeners.getOrElse(tag, Vector.empty))
+    toNotify.foreach(e => if !e.cancelled then e.listener(value))

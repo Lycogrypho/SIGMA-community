@@ -2,7 +2,7 @@ package it.grypho.scala.sigma.opc
 
 import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
-import it.grypho.scala.sigma.core.behavior.{BoolSignal, RealSignal, SignalValue, Tag}
+import it.grypho.scala.sigma.core.behavior.{BoolSignal, RealSignal, SignalValue, Subscription, Tag}
 
 class ValueSourceSpec extends AnyFunSpec with Matchers:
 
@@ -103,3 +103,27 @@ class ValueSourceSpec extends AnyFunSpec with Matchers:
         sub.cancel()
         vs.write(tt("HT-01"), BoolSignal(true))
         count shouldBe 0
+
+      // F_0047: the first listener cancels the second from inside the write delivering to both, so
+      // the write already holds the second in its list when it reaches it.
+      it("gives a cancelled subscription nothing, even in the write that cancelled it"):
+        val vs = MapValueSource()
+        val a  = new java.util.concurrent.atomic.AtomicReference[Subscription]()
+        var toX = 0; var toA = 0
+        vs.subscribe(tt("HT-01"), { _ => toX += 1; Option(a.get).foreach(_.cancel()) })
+        a.set(vs.subscribe(tt("HT-01"), _ => toA += 1))
+        vs.write(tt("HT-01"), BoolSignal(true))
+        toX shouldBe 1
+        toA shouldBe 0
+
+      it("keeps two subscriptions of one function apart"):
+        val vs = MapValueSource()
+        var count = 0
+        val f: SignalValue => Unit = _ => count += 1
+        val first = vs.subscribe(tt("HT-01"), f)
+        vs.subscribe(tt("HT-01"), f)
+        vs.write(tt("HT-01"), BoolSignal(true))
+        count shouldBe 2
+        first.cancel()
+        vs.write(tt("HT-01"), BoolSignal(false))
+        count shouldBe 3

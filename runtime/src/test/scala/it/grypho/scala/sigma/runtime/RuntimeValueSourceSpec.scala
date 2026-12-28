@@ -6,7 +6,7 @@ import it.grypho.scala.sigma.core.behavior.{
   BoolSignal, CommandRegistry, Condition, ConditionCatalog, ConditionRef, DeviceStatus, EmRef, EquipmentModule,
   OuterStateRegistry, PackTagGroup, ParamRef, Parameter, Phase, PhaseSlot, PhaseTimer, RealSignal,
   SignalValue as BehaviorSignal,
-  StateRef, SubStatus, Tag, Threshold, TimerKind, Transition, TransitionTarget, UnitMode
+  StateRef, SubStatus, Subscription, Tag, Threshold, TimerKind, Transition, TransitionTarget, UnitMode
 }
 import RuntimeValueSource.*
 
@@ -292,6 +292,30 @@ class RuntimeValueSourceSpec extends AnyFunSpec with Matchers:
       vs.subscribe(ttTag, _ => notified = true)
       vs.write(htTag, BoolSignal(true))
       notified shouldBe false
+
+    // F_0047: the first listener cancels the second from inside the delivery reaching both, so the
+    // delivery already holds the second in its list when it reaches it.
+    it("gives a cancelled subscription nothing, even in the delivery that cancelled it"):
+      val vs = rvs()
+      val a  = new java.util.concurrent.atomic.AtomicReference[Subscription]()
+      var toX = 0; var toA = 0
+      vs.subscribe(ttTag, { _ => toX += 1; Option(a.get).foreach(_.cancel()) })
+      a.set(vs.subscribe(ttTag, _ => toA += 1))
+      vs.write(ttTag, RealSignal(35.5f))
+      toX shouldBe 1
+      toA shouldBe 0
+
+    it("keeps two subscriptions of one function apart"):
+      val vs = rvs()
+      var count = 0
+      val f: BehaviorSignal => Unit = _ => count += 1
+      val first = vs.subscribe(ttTag, f)
+      vs.subscribe(ttTag, f)
+      vs.write(ttTag, RealSignal(35.5f))
+      count shouldBe 2
+      first.cancel()
+      vs.write(ttTag, RealSignal(36.5f))
+      count shouldBe 3
 
   // ── write — command tags (state machine advance) ──────────────────────────
 
