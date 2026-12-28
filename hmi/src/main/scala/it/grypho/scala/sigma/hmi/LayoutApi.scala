@@ -2,9 +2,9 @@ package it.grypho.scala.sigma.hmi
 
 import com.sun.net.httpserver.{HttpExchange, HttpHandler}
 import it.grypho.scala.sigma.hmi.HttpSupport.{errorJson, parseQuery, respondJson, respondThrowable}
-import it.grypho.scala.sigma.persistence.{LayoutSidecar, LayoutStore, ProjectFolder}
+import it.grypho.scala.sigma.persistence.{AtomicFile, LayoutSidecar, LayoutStore, ProjectFolder}
 
-import java.nio.file.{Files, Path, StandardCopyOption}
+import java.nio.file.{Files, Path}
 import scala.util.Using
 
 /** HTTP handlers for the graphical layout API (M21).
@@ -81,18 +81,14 @@ final class LayoutApi(folderPath: () => Option[Path]):
               respondJson(exchange, 400, errorJson(s"unsupported image extension '$ext' (expected png, jpg, svg, or gif)"))
             else
               // SIGMA F_0182: the body first, so a refused or dropped upload leaves the current
-              // image in place; the new image through a temporary file moved over the
-              // target, so a failed write never truncates one of the same type; then every
+              // image in place; the new image through AtomicFile (F_0049), so a failed write
+              // never truncates one of the same type; then every
               // other pid.*, a pre-M34 one at the folder root included, which would
               // otherwise still be found and served.
               val bytes  = HttpSupport.readBodyBytes(exchange)
               val target = ProjectFolder.pidTargetFile(dir, ext)
               Files.createDirectories(target.getParent)
-              val tmp = Files.createTempFile(target.getParent, "pid-", ".upload")
-              try
-                Files.write(tmp, bytes)
-                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-              finally Files.deleteIfExists(tmp)
+              AtomicFile.write(target)(_.write(bytes))
               ProjectFolder.pidImageFiles(dir).filterNot(_ == target).foreach(Files.deleteIfExists)
               exchange.sendResponseHeaders(204, -1)
 

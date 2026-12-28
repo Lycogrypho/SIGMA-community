@@ -8,6 +8,7 @@ import org.scalatest.matchers.should.Matchers
 import java.net.URI
 import java.net.http.{HttpClient, HttpRequest, HttpResponse}
 import java.nio.file.{Files, Path}
+import java.nio.file.attribute.PosixFileAttributeView
 
 class LayoutApiSpec extends AnyFunSpec with Matchers:
 
@@ -211,6 +212,19 @@ class LayoutApiSpec extends AnyFunSpec with Matchers:
         ProjectFolder.pidImageFiles(dir) shouldBe List(ProjectFolder.pidTargetFile(dir, "svg"))
         Files.exists(legacy) shouldBe false
         httpGetBytes(http, s"$base/api/pid").body() shouldBe Array[Byte](3, 4)
+      }
+
+    // F_0049 — the upload made its temporary file with `createTempFile`, 0600 on POSIX, and moved it
+    // into place so. A file system with no POSIX view (Windows) has nothing to compare.
+    it("POST /api/pid gives the image the permissions of any new file, and leaves nothing beside it"):
+      withFolderServer { (base, dir) =>
+        httpPost(http, s"$base/api/pid?ext=png", Array[Byte](1, 2), "image/png").statusCode() shouldBe 204
+        val image = ProjectFolder.pidTargetFile(dir, "png")
+        val beside = Files.list(image.getParent)
+        try beside.filter(_.getFileName.toString.matches(".*\\.(tmp|upload)")).count() shouldBe 0L finally beside.close()
+        if Files.getFileStore(dir).supportsFileAttributeView(classOf[PosixFileAttributeView]) then
+          val plain = Files.createFile(dir.resolve("plain.txt"))
+          Files.getPosixFilePermissions(image) shouldBe Files.getPosixFilePermissions(plain)
       }
 
     it("POST /api/pid with unsupported extension returns 400"):
