@@ -55,6 +55,31 @@ class ReplSpec extends AnyFunSpec:
       val missing = Files.createTempDirectory("sigma-repl-test").resolve("nowhere.json")
       assert(Repl.processLine(s"load $missing", session).get == session)
 
+  // ── a command that throws (F_0024) ──
+  // The loop had no guard, so one mistyped path ended the session and every edit not saved.
+  // NUL is the one character no platform takes in a path.
+
+  describe("a command that throws"):
+
+    val edited = Repl.processLine("rename cell cell1 cell2", session).get
+
+    def keepsSession(cmd: String): String =
+      var after = Option.empty[ReplSession]
+      val buf   = new java.io.ByteArrayOutputStream()
+      Console.withOut(buf) { after = Repl.processLine(cmd, edited) }
+      assert(after.contains(edited))
+      buf.toString(java.nio.charset.StandardCharsets.UTF_8)
+
+    it("says so and keeps the session, for a path the platform refuses"):
+      assert(keepsSession("load a\u0000b").contains("[repl] ERROR"))
+      assert(keepsSession("generate st --out x\u0000y").contains("[repl] ERROR"))
+
+    it("names the file, for one that is not UTF-8 text"):
+      val file = Files.createTempFile("sigma-repl-test", ".json")
+      Files.write(file, Array[Byte](0x7b, 0xe8.toByte, 0x7d))
+      val out = keepsSession(s"load $file")
+      assert(out.contains("[repl] ERROR") && out.contains(file.toString), out)
+
   // ── validate and generate run the CLI's bodies (SIGMA F_0079) ──
   // The REPL hand-rolled both: `validate` ran `processCell` alone, `generate` neither
   // flattened nor wrote through `GuardedOutput`.

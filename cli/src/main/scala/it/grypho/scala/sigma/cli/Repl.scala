@@ -7,6 +7,7 @@ import it.grypho.scala.sigma.persistence.{AtomicFile, SigmaProject, LayoutStore,
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path, Paths}
 import scala.annotation.tailrec
+import scala.util.control.NonFatal
 
 /** A REPL session: the loaded project, its source path, the undo stack, and the project
   * folder when there is one.
@@ -50,11 +51,20 @@ object Repl:
 
   // ── Command dispatch ─────────────────────────────────────────────────────
 
-  /** Process one line of input.
+  /** Process one line of input. A command that throws, on a path the platform refuses or a file
+    * it cannot write, prints why and leaves the session as it was: the edits not saved yet are
+    * in it (F_0024).
     *
     * @return the updated session, or `None` to signal exit
     */
   def processLine(input: String, session: ReplSession): Option[ReplSession] =
+    try dispatch(input, session)
+    catch
+      case NonFatal(e) =>
+        println(s"[repl] ERROR: ${e.getClass.getSimpleName}: ${e.getMessage}")
+        Some(session)
+
+  private def dispatch(input: String, session: ReplSession): Option[ReplSession] =
     input.split("\\s+").toList.filter(_.nonEmpty) match
 
       case Nil => Some(session)

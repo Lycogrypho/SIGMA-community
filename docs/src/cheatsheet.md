@@ -431,6 +431,7 @@ Every command exits 0 on success and 1 on any error (SIGMA F_0037).
 ### REPL commands
 
 `sigma` with no command opens `sigma>`; each mutation goes through `ProjectMutations`, as the HMI's does.
+A command that fails prints why and leaves the session as it was.
 
 | Command | Does | Limits |
 |---|---|---|

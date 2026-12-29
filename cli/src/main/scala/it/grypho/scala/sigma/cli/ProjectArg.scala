@@ -4,6 +4,7 @@ import it.grypho.scala.sigma.persistence.{OpenError, ProjectFolder, SigmaProject
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
+import scala.util.{Failure, Success, Try}
 
 /** A project the CLI has opened, and where it came from (M34.9).
   *
@@ -78,14 +79,17 @@ object ProjectArg:
   private def openFile(file: Path, tag: String): Option[OpenedProject] =
     if !Files.exists(file) then fail(tag, s"file not found: $file")
     else
-      val text = Files.readString(file, StandardCharsets.UTF_8)
-      // Migrated as a folder's project is (SIGMA D_0040): decoding directly skipped every step
-      // that rewrites content.
-      SigmaProject.readAnyVersion(text, xml = file.toString.toLowerCase.endsWith(".xml")) match
-        case Right(proj) =>
-          println(s"[$tag] loaded ${proj.cells.size} cell(s) from $file (import — not a project folder)")
-          Some(OpenedProject(proj, file, None))
-        case Left(err) => fail(tag, err)
+      // F_0024: a file that is not UTF-8, or that this user may not read, is a bad argument too.
+      Try(Files.readString(file, StandardCharsets.UTF_8)) match
+        case Failure(e) => fail(tag, s"cannot read $file as UTF-8 text (${e.getClass.getSimpleName})")
+        case Success(text) =>
+          // Migrated as a folder's project is (SIGMA D_0040): decoding directly skipped every step
+          // that rewrites content.
+          SigmaProject.readAnyVersion(text, xml = file.toString.toLowerCase.endsWith(".xml")) match
+            case Right(proj) =>
+              println(s"[$tag] loaded ${proj.cells.size} cell(s) from $file (import — not a project folder)")
+              Some(OpenedProject(proj, file, None))
+            case Left(err) => fail(tag, err)
 
   private def fail(tag: String, message: String): None.type =
     println(s"[$tag] ERROR: $message")
