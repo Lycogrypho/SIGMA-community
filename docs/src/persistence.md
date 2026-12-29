@@ -237,7 +237,9 @@ A legacy single file opened directly — `sigma ui legacy.xml`, a file dropped o
 is an *import*: fully editable, but with no folder to write to, so the first save asks for
 one. It is migrated exactly as a folder's file is: `SigmaProject.readAnyVersion` is the one
 read path, migration first and decoding second, and a version newer than the build is refused
-with a message saying to upgrade.
+with a message saying to upgrade. So is a document that names a thing twice where it can be there
+once, leaves out a name or an id, or gives a condition the wrong number of operands: the message
+says which.
 
 ```scala mdoc
 SigmaProject.readAnyVersion(asV2, xml = false).map(_.sigmaFormatVersion)

@@ -486,14 +486,14 @@ object XmlCodecs:
       inputs      = (n \ "input").map(i => AcInput(attr(i, "alias"), CmRef(Tag(attr(i, "source"))), attr(i, "unit"),
         known("input role", attr(i, "role"), AcInputRole.fromWire), range(i, "lo", "hi"))).toVector,
       cvs         = (n \ "cv").map(c => AcCv(attr(c, "alias"), attr(c, "unit"),
-        (c \ "term").map(t => attr(t, "input") -> num(t, "coefficient")).toMap,
+        unique("CV term", (c \ "term").map(t => attr(t, "input") -> num(t, "coefficient"))),
         known("CV role", attr(c, "role"), AcCvRole.fromWire), range(c, "lo", "hi"),
         attr(c, "learnLower").toDoubleOption, attr(c, "learnUpper").toDoubleOption)).toVector,
       outputs     = (n \ "output").map(o => AcOutput(attr(o, "alias"), CmRef(Tag(attr(o, "target"))), attr(o, "unit"),
         range(o, "lo", "hi"), num(o, "rate"), range(o, "learnLo", "learnHi"), num(o, "deadBand"))).toVector,
-      parameters  = (n \ "parameter").map { p =>
-        attr(p, "name") -> p.attribute("text").fold(AcValue.Num(num(p, "number")))(t => AcValue.Text(t.text))
-      }.toMap,
+      parameters  = unique("CM_AC parameter", (n \ "parameter").map { p =>
+        required(p, "name") -> p.attribute("text").fold(AcValue.Num(num(p, "number")))(t => AcValue.Text(t.text))
+      }),
       hypothesis  = n.attribute("hypothesis").map(_.text)
     )
 
@@ -504,7 +504,7 @@ object XmlCodecs:
     else <configText>{text.toSeq.sortBy(_._1).map { (k, v) => <text name={k} value={v}/> }}</configText>
 
   private def decodeConfigText(n: Node): Map[String, String] =
-    (n \ "configText" \ "text").map(t => (t \ "@name").text -> (t \ "@value").text).toMap
+    unique("configuration text", (n \ "configText" \ "text").map(t => required(t, "name") -> (t \ "@value").text))
 
   private def encodeUnitClass(name: String, uc: UnitClass): Elem =
     <unitClass name={name}>
@@ -554,6 +554,21 @@ object XmlCodecs:
 
   // ── Decode ──────────────────────────────────────────────────────────────────
 
+  // F_0029 — what the document leaves out or says twice is refused. Read as `""`, as the last of
+  // two or as the first two of three, it became a project the document does not describe.
+
+  /** The attribute `name` of `n`, which must be there. An empty one is read: whether a name may be
+    * empty is `Validate`'s to say. */
+  private def required(n: Node, name: String): String =
+    n.attribute(name).fold(throw IllegalArgumentException(s"a <${n.label}> has no '$name'"))(_.text)
+
+  /** `entries` as a map; `what` names one of them when a key is there twice. */
+  private def unique[K, V](what: String, entries: Seq[(K, V)]): Map[K, V] =
+    entries.map(_._1).diff(entries.map(_._1).distinct).headOption.foreach { k =>
+      throw IllegalArgumentException(s"$what '$k' is there twice")
+    }
+    entries.toMap
+
   private def decodeProject(root: Node): SigmaProject =
     SigmaProject(
       sigmaFormatVersion = (root \ "@sigmaFormatVersion").text.toInt,
@@ -567,7 +582,7 @@ object XmlCodecs:
       ioMap              = (root \ "ioMap").headOption.orElse((root \ "binding").headOption).map(m =>
                              if (root \ "@sigmaFormatVersion").text.toInt < 25 then
                                IoMaps.distribute((root \ "cells" \ "cell").map(decodeCell).toVector, decodeIoMap(m))
-                             else IoMaps((m \ "controller").map(c => (c \ "@name").text -> decodeIoMap(c)).toMap)),
+                             else IoMaps(unique("I/O map controller", (m \ "controller").map(c => required(c, "name") -> decodeIoMap(c))))),
       classes            = (root \ "classes").headOption.fold(ClassCatalog.empty)(decodeClasses),
       scenarios          = (root \ "scenarios" \ "scenario").map(decodeScenario).toVector,
       // SIGMA F_0057 — absent when the project runs the standard modes.
@@ -576,7 +591,7 @@ object XmlCodecs:
       controllers        = (root \ "controllers" \ "controller").map(decodeController).toVector,
       interfaces         = (root \ "interfaces" \ "interface").map(decodeInterface).toVector,
       deviceInterfaces   = (root \ "deviceInterfaces" \ "deviceInterface").map(decodeDeviceInterface).toVector,
-      acas               = (root \ "acas" \ "aca").map(a => AcaInstance((a \ "@name").text, (a \ "@description").text)).toVector
+      acas               = (root \ "acas" \ "aca").map(a => AcaInstance(required(a, "name"), (a \ "@description").text)).toVector
     )
 
   private def decodeDeviceInterface(n: Node): DeviceInterface =
@@ -585,7 +600,7 @@ object XmlCodecs:
     def str(x: Node, a: String)  = Option(attr(x, a)).filter(_.nonEmpty)
     val dev = (n \ "device").headOption.getOrElse(throw Exception(s"device interface '${attr(n, "name")}' has no <device>"))
     DeviceInterface(
-      name           = attr(n, "name"),
+      name           = required(n, "name"),
       controller     = attr(n, "controller"),
       device         = DeviceEnd(attr(dev, "id"), attr(dev, "address"), num(dev, "port"), num(dev, "unitId"),
                          str(dev, "endpoint"), str(dev, "namespaceUri"), num(dev, "dbNumber"), num(dev, "rack"),
@@ -597,14 +612,14 @@ object XmlCodecs:
       timeoutS       = attr(n, "timeoutS").toInt,
       heartbeat      = str(n, "heartbeat"),
       wordOrder      = WordOrder.valueOf(attr(n, "wordOrder")),
-      points         = (n \ "point").map(p => DevicePoint(attr(p, "name"), attr(p, "analog") == "true", str(p, "at"))).toVector)
+      points         = (n \ "point").map(p => DevicePoint(required(p, "name"), attr(p, "analog") == "true", str(p, "at"))).toVector)
 
   private def decodeMode(n: Node): UnitMode =
     UnitMode(
-      name          = (n \ "@name").text,
+      name          = required(n, "name"),
       number        = (n \ "@number").text.toInt,
       states        = (n \ "state").map(s => (s \ "@key").text).toSet,
-      commandGuards = (n \ "guard").map(g => (g \ "@command").text -> ConditionRef((g \ "@condition").text)).toMap)
+      commandGuards = unique("command guard", (n \ "guard").map(g => (g \ "@command").text -> ConditionRef((g \ "@condition").text))))
 
   private def decodeController(n: Node): Controller =
     val brand = (n \ "@brand").text
@@ -612,22 +627,22 @@ object XmlCodecs:
       def num(a: String) = (c \ s"@$a").text.toIntOption
       def str(a: String) = Option((c \ s"@$a").text).filter(_.nonEmpty)
       Connection(num("rack"), num("slot"),
-        (c \ "connectionId").map(x => (x \ "@partner").text -> (x \ "@id").text.toInt).toMap,
+        unique("connection partner", (c \ "connectionId").map(x => (x \ "@partner").text -> required(x, "id").toInt)),
         num("putGetLimitBytes"), num("interfaceDbBase"), num("modbusPort"), num("modbusUnitId"),
         num("registerBase"), str("opcUaEndpoint"), str("opcUaNamespaceUri"), str("opcUaDevice"),
         str("opcUaSecurityPolicy"), str("opcUaSecurityMode"),
         str("opcUaIdentity").map(w => OpcUaIdentity.parse(w).fold(e => throw IllegalArgumentException(e), i => i)),
         str("opcUaUser"))
     }
-    Controller((n \ "@name").text, Option.when(brand.nonEmpty)(PlcConfig(brand, (n \ "@address").text)),
+    Controller(required(n, "name"), Option.when(brand.nonEmpty)(PlcConfig(brand, (n \ "@address").text)),
       Option((n \ "@id").text).filter(_.nonEmpty), conn)
 
   private def decodeInterface(n: Node): Interface =
     def attr(a: String) = (n \ s"@$a").text
     Interface(
-      name           = attr("name"),
+      name           = required(n, "name"),
       producer       = attr("producer"),
-      consumers      = (n \ "consumer").map(c => (c \ "@name").text).toVector,
+      consumers      = (n \ "consumer").map(c => required(c, "name")).toVector,
       protocol       = Protocol.valueOf(attr("protocol")),
       updatePeriodMs = attr("updatePeriodMs").toInt,
       heartbeatS     = attr("heartbeatS").toInt,
@@ -638,7 +653,7 @@ object XmlCodecs:
         case e: Elem if e.label == "unit"   => MemberSelection.OfUnit((e \ "@cell").text, (e \ "@unit").text)
         case e: Elem if e.label == "em"     =>
           MemberSelection.OfEm((e \ "@cell").text, (e \ "@unit").text, (e \ "@path").text)
-        case e: Elem if e.label == "signal" => MemberSelection.OfSignal(Tag((e \ "@tag").text))
+        case e: Elem if e.label == "signal" => MemberSelection.OfSignal(Tag(required(e, "tag")))
       })
 
   /** The `controller` attribute of a cell or unit (SIGMA F_0048). */
@@ -646,12 +661,12 @@ object XmlCodecs:
 
   private def decodeScenario(n: Node): Scenario =
     Scenario(
-      name   = (n \ "@name").text,
+      name   = required(n, "name"),
       cell   = (n \ "@cell").text,
       starts = (n \ "start").map(s => ScenarioStart((s \ "@unit").text, (s \ "@phase").text)).toVector,
       ticks  = (n \ "@ticks").text.toIntOption.getOrElse(10),
       injections = (n \ "inject").map(i =>
-        ScenarioInjection((i \ "@tick").text.toInt, Tag((i \ "@tag").text), (i \ "@value").text.toDouble)
+        ScenarioInjection((i \ "@tick").text.toInt, Tag(required(i, "tag")), (i \ "@value").text.toDouble)
       ).toVector,
       expectations = (n \ "expect").map { e =>
         val ss = (e \ "@subStatus").text
@@ -669,7 +684,7 @@ object XmlCodecs:
   private def decodeCell(n: Node): ProcessCell =
     val classRef = (n \ "@classRef").text
     ProcessCell(
-      name     = (n \ "@name").text,
+      name     = required(n, "name"),
       role     = (n \ "@role").text,
       units    = (n \ "units" \ "unit").map(decodeUnit).toVector,
       classRef = if classRef.nonEmpty then Some(classRef) else None,
@@ -680,7 +695,7 @@ object XmlCodecs:
     val classRef = (n \ "@classRef").text
     if classRef.nonEmpty then
       ProcessUnit(
-        id               = (n \ "@id").text,
+        id               = required(n, "id"),
         role             = (n \ "@role").text,
         conditions       = ConditionCatalog(Map.empty),
         equipmentModules = Vector.empty,
@@ -690,14 +705,14 @@ object XmlCodecs:
         controller       = controllerOf(n),
         interfaceBindings = (n \ "interfaceBindings" \ "interfaceBinding").map { b =>
           def attr(a: String) = (b \ s"@$a").text
-          InterfaceBinding(attr("name"), (b \ "consumer").map(c => (c \ "@name").text).toVector,
+          InterfaceBinding(required(b, "name"), (b \ "consumer").map(c => required(c, "name")).toVector,
             Protocol.valueOf(attr("protocol")), attr("updatePeriodMs").toInt, attr("heartbeatS").toInt,
             Initiator.valueOf(attr("initiator")), WordOrder.valueOf(attr("wordOrder")))
         }.toVector
       )
     else
       ProcessUnit(
-        id               = (n \ "@id").text,
+        id               = required(n, "id"),
         role             = (n \ "@role").text,
         conditions       = decodeCatalog(n \ "conditions"),
         equipmentModules = (n \ "equipment" \ "em").map(decodeEm).toVector,
@@ -707,10 +722,10 @@ object XmlCodecs:
 
   private def decodeCatalog(ns: NodeSeq): ConditionCatalog =
     val entries = (ns \ "condition").map(decodeConditionEntry).toVector
-    ConditionCatalog(byName = entries.toMap, order = entries.map(_._1))
+    ConditionCatalog(byName = unique("condition", entries), order = entries.map(_._1))
 
   private def decodeConditionEntry(n: Node): (String, Condition) =
-    (n \ "@name").text -> decodeCondNode(n)
+    required(n, "name") -> decodeCondNode(n)
 
   /** One condition element; `depth` is its level, the outermost one, and one past
     * [[it.grypho.scala.sigma.core.behavior.ConditionExpr.MaxDepth]] is refused, as the
@@ -718,37 +733,42 @@ object XmlCodecs:
   private def decodeCondNode(n: Node, depth: Int = 1): Condition =
     if depth > ConditionExpr.MaxDepth then
       throw IllegalArgumentException(s"a condition is nested more than ${ConditionExpr.MaxDepth} levels deep")
-    def child(c: Node) = decodeCondNode(c, depth + 1)
+    /** The conditions inside this one, which must be `count`. */
+    def operands(count: Int): Seq[Condition] =
+      val cs = n \ "cond"
+      if cs.length != count then
+        throw IllegalArgumentException(s"${(n \ "@type").text} takes $count condition(s), not ${cs.length}")
+      cs.map(decodeCondNode(_, depth + 1))
     (n \ "@type").text match
       case "Clock" =>
         Condition.Clock(Duration((n \ "@periodMs").text.toLong))
       case "Status" =>
-        Condition.Status(Tag((n \ "@tag").text))
+        Condition.Status(Tag(required(n, "tag")))
       case "OverThreshold" =>
-        Condition.OverThreshold(Tag((n \ "@tag").text), decodeThreshold(n))
+        Condition.OverThreshold(Tag(required(n, "tag")), decodeThreshold(n))
       case "BelowThreshold" =>
-        Condition.BelowThreshold(Tag((n \ "@tag").text), decodeThreshold(n))
+        Condition.BelowThreshold(Tag(required(n, "tag")), decodeThreshold(n))
       case "SquareWave" =>
         Condition.SquareWave(Duration((n \ "@periodMs").text.toLong), (n \ "@dutyCycle").text.toDouble)
       case "PeriodicPulse" =>
         Condition.PeriodicPulse(Duration((n \ "@periodMs").text.toLong))
       case "Negate" =>
-        Condition.Negate(child((n \ "cond").head))
+        Condition.Negate(operands(1).head)
       case "And" =>
-        val cs = (n \ "cond")
-        Condition.And(child(cs(0)), child(cs(1)))
+        val cs = operands(2)
+        Condition.And(cs(0), cs(1))
       case "Or" =>
-        val cs = (n \ "cond")
-        Condition.Or(child(cs(0)), child(cs(1)))
+        val cs = operands(2)
+        Condition.Or(cs(0), cs(1))
       case "Xor" =>
-        val cs = (n \ "cond")
-        Condition.Xor(child(cs(0)), child(cs(1)))
+        val cs = operands(2)
+        Condition.Xor(cs(0), cs(1))
       case "TimerOver" =>
-        Condition.TimerOver((n \ "@timerRef").text, decodeThreshold(n))
+        Condition.TimerOver(required(n, "timerRef"), decodeThreshold(n))
       case "Ref" =>
-        Condition.Ref((n \ "@target").text)
+        Condition.Ref(required(n, "target"))
       case "CmFault" =>
-        Condition.CmFault(Tag((n \ "@tag").text), (n \ "@member").text)
+        Condition.CmFault(Tag(required(n, "tag")), (n \ "@member").text)
       case "CommLost" =>
         Condition.CommLost((n \ "@interface").text)
       case other =>
@@ -766,7 +786,7 @@ object XmlCodecs:
   private def decodeEm(n: Node): EquipmentModule =
     val classRef = (n \ "@classRef").text
     EquipmentModule(
-      id               = (n \ "@id").text,
+      id               = required(n, "id"),
       role             = (n \ "@role").text,
       parameters       = (n \ "parameters" \ "parameter").map(decodeParameter).toVector,
       controlModules   = (n \ "controlModules" \ "cm").map(decodeCm).toVector,
@@ -780,7 +800,7 @@ object XmlCodecs:
 
   private def decodeParameter(n: Node): Parameter =
     Parameter(
-      name = (n \ "@name").text,
+      name = required(n, "name"),
       unit = (n \ "@unit").text,
       min  = (n \ "@min").text.toDouble,
       max  = (n \ "@max").text.toDouble,
@@ -790,16 +810,17 @@ object XmlCodecs:
       initialText = n.attribute("initialText").map(_.text)
     )
 
+  private def decodeConfigParams(n: Node): Map[String, Double] =
+    unique("configuration value", (n \ "configParams" \ "param").map(p => required(p, "name") -> (p \ "@value").text.toDouble))
+
   private def decodeCm(n: Node): ControlModule =
     (n \ "@type").text match
       // Every primitive type, not the four spelled out: a new type reads without an edit here (SIGMA F_0010).
       case t if CmType.values.exists(_.toString == t) =>
-        val configParams = (n \ "configParams" \ "param").map { p =>
-          (p \ "@name").text -> (p \ "@value").text.toDouble
-        }.toMap
+        val configParams = decodeConfigParams(n)
         PrimitiveCM(
           cmType       = CmType.valueOf(t),
-          tag          = Tag((n \ "@tag").text),
+          tag          = Tag(required(n, "tag")),
           description  = (n \ "@description").text,
           interlock    = ConditionRef((n \ "@interlock").text),
           configParams = configParams,
@@ -807,19 +828,19 @@ object XmlCodecs:
           ac           = (n \ "ac").headOption.map(decodeAc)
         )
       case "CM_V2S" =>
-        CM_V2S(Tag((n \ "@openCmd").text), Tag((n \ "@closedFb").text), (n \ "@description").text)
+        CM_V2S(Tag(required(n, "openCmd")), Tag(required(n, "closedFb")), (n \ "@description").text)
       case "CM_CV" =>
-        CM_CV(Tag((n \ "@positionCmd").text), Tag((n \ "@positionFb").text), (n \ "@description").text)
+        CM_CV(Tag(required(n, "positionCmd")), Tag(required(n, "positionFb")), (n \ "@description").text)
       case "CM_M2S" =>
-        CM_M2S(Tag((n \ "@runCmd").text), Tag((n \ "@runFb").text), (n \ "@description").text)
+        CM_M2S(Tag(required(n, "runCmd")), Tag(required(n, "runFb")), (n \ "@description").text)
       case "CM_MFD" =>
-        CM_MFD(Tag((n \ "@speedCmd").text), Tag((n \ "@speedFb").text), (n \ "@description").text)
+        CM_MFD(Tag(required(n, "speedCmd")), Tag(required(n, "speedFb")), (n \ "@description").text)
       case other =>
         throw IllegalArgumentException(s"Unknown CM type: $other")
 
   private def decodeState(n: Node): State =
     State(
-      name     = (n \ "@name").text,
+      name     = required(n, "name"),
       commands = (n \ "command").map(decodeCommand).toVector,
       // SIGMA F_0074 — the children it commands, shaped as a phase's `<device>`.
       children = (n \ "child").map(decodeDevice).toVector
@@ -827,17 +848,17 @@ object XmlCodecs:
 
   private def decodeCommand(n: Node): Command =
     Command(
-      target = CmRef(Tag((n \ "@target").text)),
+      target = CmRef(Tag(required(n, "target"))),
       action = (n \ "@action").text,
       value  = (n \ "value").headOption.map { v =>
         val lit = (v \ "@literal").text
         val fixed: CommandValue.Fixed =
           if lit.nonEmpty then CommandValue.Literal(lit.toDouble)
-          else CommandValue.Param(ParamRef((v \ "@name").text))
+          else CommandValue.Param(ParamRef(required(v, "name")))
         val controller = (v \ "@controller").text
         if controller.isEmpty then fixed else CommandValue.Ac(Tag(controller), (v \ "@output").text, fixed)
       },
-      guards = (n \ "guard").map(g => ConditionRef((g \ "@name").text)).toVector
+      guards = (n \ "guard").map(g => ConditionRef(required(g, "name"))).toVector
     )
 
   private def decodePhases(ns: NodeSeq): Phases =
@@ -851,7 +872,7 @@ object XmlCodecs:
     machineNode match
       case Some(m) =>
         val subs = (m \ "subStatus").map { ss =>
-          SubStatus((ss \ "@name").text, (ss \ "device").map(decodeDevice).toVector)
+          SubStatus(required(ss, "name"), (ss \ "device").map(decodeDevice).toVector)
         }.toVector
         val trans = (m \ "transition").map { t =>
           val cond = ConditionRef((t \ "@condition").text)
@@ -873,7 +894,7 @@ object XmlCodecs:
       Option.when(node.nonEmpty)(s.key -> decodePhaseSlot(node))
     }.toMap
     Phase(
-      name         = (n \ "@name").text,
+      name         = required(n, "name"),
       slotsByState = slots,
       timers       = (n \ "timers" \ "timer").map(decodeTimer).toVector,
       // Scoped to the phase's own child, not `n \\ "parameters"`: a descendant
@@ -887,23 +908,23 @@ object XmlCodecs:
       case "StateDuration"    => TimerKind.StateDuration((n \ "@stateKey").text)
       case "SubstateDuration" => TimerKind.SubstateDuration
       case other              => throw IllegalArgumentException(s"Unknown TimerKind: $other")
-    PhaseTimer((n \ "@name").text, kind)
+    PhaseTimer(required(n, "name"), kind)
 
   private def decodeDevice(n: Node): DeviceStatus =
     DeviceStatus(
-      EmRef((n \ "@em").text),
-      StateRef((n \ "@state").text),
-      (n \ "param").map(p => (p \ "@from").text -> (p \ "@to").text).toMap
+      EmRef(required(n, "em")),
+      StateRef(required(n, "state")),
+      unique("device parameter", (n \ "param").map(p => (p \ "@from").text -> (p \ "@to").text))
     )
 
   private def decodeIoMap(n: Node): IoMap =
     val entries = (n \ "entry")
     IoMap(
-      entries.filter(e => (e \ "@address").text.nonEmpty)
-        .map(e => Tag((e \ "@tag").text) -> IOAddress((e \ "@address").text)).toMap,
+      unique("I/O map tag", entries.filter(e => (e \ "@address").text.nonEmpty)
+        .map(e => required(e, "tag") -> IOAddress((e \ "@address").text))).map((t, a) => Tag(t) -> a),
       // Absent attribute reads as "" and so as checked, which is the right
       // default: an entry says nothing about being exempt unless it says so.
-      entries.filter(e => (e \ "@unchecked").text == "true").map(e => Tag((e \ "@tag").text)).toSet
+      entries.filter(e => (e \ "@unchecked").text == "true").map(e => Tag(required(e, "tag"))).toSet
     )
 
   private def decodePlatform(n: Node): PlatformConfig =
@@ -918,21 +939,21 @@ object XmlCodecs:
 
   private def decodeClasses(n: Node): ClassCatalog =
     ClassCatalog(
-      emClasses   = (n \ "emClasses"   \ "emClass"  ).map(decodeEmClass  ).toMap,
-      unitClasses = (n \ "unitClasses" \ "unitClass" ).map(decodeUnitClass).toMap,
-      cellClasses = (n \ "cellClasses" \ "cellClass" ).map(decodeCellClass).toMap
+      emClasses   = unique("EM class",   (n \ "emClasses"   \ "emClass"  ).map(decodeEmClass  )),
+      unitClasses = unique("unit class", (n \ "unitClasses" \ "unitClass").map(decodeUnitClass)),
+      cellClasses = unique("cell class", (n \ "cellClasses" \ "cellClass").map(decodeCellClass))
     )
 
   private def decodeCellClass(n: Node): (String, CellClass) =
-    val name = (n \ "@name").text
+    val name = required(n, "name")
     val cc   = CellClass(unitSlots = (n \ "unitSlots" \ "unitSlot").map(decodeUnitSlot).toVector)
     name -> cc
 
   private def decodeUnitSlot(n: Node): UnitSlot =
-    UnitSlot((n \ "@slotName").text, (n \ "@unitClassName").text)
+    UnitSlot(required(n, "slotName"), required(n, "unitClassName"))
 
   private def decodeEmClass(n: Node): (String, EmClass) =
-    val name = (n \ "@name").text
+    val name = required(n, "name")
     val ec   = EmClass(
       defaultRole    = (n \ "@defaultRole").text,
       parameters     = (n \ "parameters"    \ "parameter").map(decodeParameter).toVector,
@@ -945,47 +966,45 @@ object XmlCodecs:
   private def decodeCmShape(n: Node): CmShape =
     CmShape(
       cmType       = CmType.valueOf((n \ "@type").text),
-      slotTag      = (n \ "@slotTag").text,
+      slotTag      = required(n, "slotTag"),
       description  = (n \ "@description").text,
       interlock    = ConditionRef((n \ "@interlock").text),
-      configParams = (n \ "configParams" \ "param").map { p =>
-        (p \ "@name").text -> (p \ "@value").text.toDouble
-      }.toMap,
+      configParams = decodeConfigParams(n),
       configText   = decodeConfigText(n),
       ac           = (n \ "ac").headOption.map(decodeAc)
     )
 
   private def decodeUnitClass(n: Node): (String, UnitClass) =
-    val name = (n \ "@name").text
+    val name = required(n, "name")
     val uc   = UnitClass(
       emSlots    = (n \ "emSlots" \ "emSlot").map(decodeEmSlot).toVector,
       conditions = decodeCatalog(n \ "conditions"),
       phases     = decodePhases(n \ "phases"),
       interfaces = (n \ "interfaces" \ "interface").map { i =>
-        ClassInterface((i \ "@name").text, i.child.toVector.collect {
+        ClassInterface(required(i, "name"), i.child.toVector.collect {
           case e: Elem if e.label == "wholeUnit" => ClassMember.WholeUnit
           case e: Elem if e.label == "slot"      => ClassMember.OfSlot((e \ "@path").text)
-          case e: Elem if e.label == "slotTag"   => ClassMember.OfSlotTag((e \ "@path").text, (e \ "@tag").text)
+          case e: Elem if e.label == "slotTag"   => ClassMember.OfSlotTag((e \ "@path").text, required(e, "tag"))
         })
       }.toVector
     )
     name -> uc
 
   private def decodeEmSlot(n: Node): EmSlot =
-    EmSlot((n \ "@slotName").text, (n \ "@emClassName").text)
+    EmSlot(required(n, "slotName"), required(n, "emClassName"))
 
   private def decodeTagBindings(n: Node): Map[String, String] =
-    (n \ "tagBindings" \ "tagBinding")
-      .map(t => (t \ "@slotTag").text -> (t \ "@physicalTag").text).toMap
+    unique("tag binding", (n \ "tagBindings" \ "tagBinding")
+      .map(t => required(t, "slotTag") -> required(t, "physicalTag")))
 
   private def decodeParamOverrides(n: Node): Map[String, Double] =
-    (n \ "paramOverrides" \ "paramOverride")
-      .map(p => (p \ "@name").text -> (p \ "@value").text.toDouble).toMap
+    unique("parameter override", (n \ "paramOverrides" \ "paramOverride")
+      .map(p => required(p, "name") -> (p \ "@value").text.toDouble))
 
   private def decodeEmBinding(n: Node): EmBinding =
     EmBinding(
-      slotName       = (n \ "@slotName").text,
-      instanceId     = (n \ "@instanceId").text,
+      slotName       = required(n, "slotName"),
+      instanceId     = required(n, "instanceId"),
       instanceRole   = (n \ "@instanceRole").text,
       tagBindings    = decodeTagBindings(n),
       paramOverrides = decodeParamOverrides(n),

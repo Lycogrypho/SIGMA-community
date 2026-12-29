@@ -368,6 +368,11 @@ object Codecs:
       val obj    = json.obj
       val byName = read[Map[String, Condition]](obj("byName"))
       val order  = obj.get("order").fold(Vector.empty[String])(read[Vector[String]](_))
+      // F_0029 — a name listed twice made the condition two, and one of no condition was passed over.
+      order.diff(order.distinct).headOption.foreach(n =>
+        throw IllegalArgumentException(s"the conditions' order lists '$n' twice"))
+      order.find(!byName.contains(_)).foreach(n =>
+        throw IllegalArgumentException(s"the conditions' order lists '$n', which is not one of them"))
       ConditionCatalog(byName, order)
   )
   // ── Interfaces on unit classes (SIGMA F_0062) — before the class and unit codecs that hold them ──
