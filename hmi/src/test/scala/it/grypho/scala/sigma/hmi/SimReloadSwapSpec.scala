@@ -32,7 +32,8 @@ class SimReloadSwapSpec extends AnyFunSpec with Matchers:
         var rebound = false
         val result  = SimController.swap(old, next,
           bindNext = () => throw IllegalStateException("namespace refused"),
-          bindOld  = () => rebound = true)
+          bindOld  = () => rebound = true,
+          nodesChanged = () => ())
         result shouldBe Left("reload failed: namespace refused")
         rebound shouldBe true
         old.isTicking shouldBe true
@@ -41,7 +42,7 @@ class SimReloadSwapSpec extends AnyFunSpec with Matchers:
 
     it("leaves a paused run paused"):
       withRuns(ticking = false) { (old, next) =>
-        SimController.swap(old, next, () => throw IllegalStateException("no"), () => ()).isLeft shouldBe true
+        SimController.swap(old, next, () => throw IllegalStateException("no"), () => (), () => ()).isLeft shouldBe true
         old.isTicking shouldBe false
         next.isTicking shouldBe false
       }
@@ -49,8 +50,27 @@ class SimReloadSwapSpec extends AnyFunSpec with Matchers:
     it("still restarts the old clock when binding the old run fails too"):
       withRuns(ticking = true) { (old, next) =>
         SimController.swap(old, next, () => throw IllegalStateException("no"),
-          () => throw IllegalStateException("nor this")).isLeft shouldBe true
+          () => throw IllegalStateException("nor this"), () => ()).isLeft shouldBe true
         old.isTicking shouldBe true
+      }
+
+    // F_0023: the failed load had already taken the old run's nodes down, so an open stream was
+    // subscribed to nodes that no longer existed and was not told.
+    it("tells the live streams once the old run is bound again"):
+      withRuns(ticking = false) { (old, next) =>
+        var events = Vector.empty[String]
+        SimController.swap(old, next, () => throw IllegalStateException("no"),
+          bindOld      = () => events = events :+ "bound",
+          nodesChanged = () => events = events :+ "told")
+        events shouldBe Vector("bound", "told")
+      }
+
+    it("tells the live streams when binding the old run fails too"):
+      withRuns(ticking = false) { (old, next) =>
+        var told = false
+        SimController.swap(old, next, () => throw IllegalStateException("no"),
+          () => throw IllegalStateException("nor this"), () => told = true)
+        told shouldBe true
       }
 
   describe("SimController.swap, when binding succeeds"):
@@ -58,7 +78,9 @@ class SimReloadSwapSpec extends AnyFunSpec with Matchers:
     it("stops the old clock and starts the new one"):
       withRuns(ticking = true) { (old, next) =>
         var reboundOld = false
-        SimController.swap(old, next, () => (), () => reboundOld = true) shouldBe Right(())
+        var told       = 0
+        SimController.swap(old, next, () => (), () => reboundOld = true, () => told += 1) shouldBe Right(())
+        told shouldBe 1
         old.isTicking shouldBe false
         next.isTicking shouldBe true
         reboundOld shouldBe false
@@ -66,6 +88,6 @@ class SimReloadSwapSpec extends AnyFunSpec with Matchers:
 
     it("keeps a paused run paused in its new form"):
       withRuns(ticking = false) { (old, next) =>
-        SimController.swap(old, next, () => (), () => ()) shouldBe Right(())
+        SimController.swap(old, next, () => (), () => (), () => ()) shouldBe Right(())
         next.isTicking shouldBe false
       }

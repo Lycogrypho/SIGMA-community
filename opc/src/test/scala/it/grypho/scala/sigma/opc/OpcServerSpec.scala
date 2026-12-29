@@ -3,6 +3,32 @@ package it.grypho.scala.sigma.opc
 import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
 import org.eclipse.milo.opcua.sdk.client.OpcUaClient
+import org.eclipse.milo.opcua.sdk.core.AccessLevel
+import org.eclipse.milo.opcua.sdk.server.{ManagedNamespaceWithLifecycle, OpcUaServer}
+import org.eclipse.milo.opcua.sdk.server.nodes.UaVariableNode
+import org.eclipse.milo.opcua.stack.core.types.builtin.{LocalizedText, NodeId}
+import org.eclipse.milo.opcua.stack.core.types.enumerated.TimestampsToReturn
+import it.grypho.scala.sigma.core.behavior.BoolSignal
+
+/** A namespace of one variable; a `failing` one throws while it starts, once it is registered and
+  * its variable is there. */
+private class StubNamespace(server: OpcUaServer, uri: String, failing: Boolean = false)
+    extends ManagedNamespaceWithLifecycle(server, uri):
+  val variable: NodeId = newNodeId("value")
+  getLifecycleManager.addStartupTask { () =>
+    val node = new UaVariableNode.UaVariableNodeBuilder(getNodeContext())
+      .setNodeId(variable)
+      .setAccessLevel(AccessLevel.READ_ONLY)
+      .setUserAccessLevel(AccessLevel.READ_ONLY)
+      .setBrowseName(newQualifiedName("value"))
+      .setDisplayName(LocalizedText.english("value"))
+      .setDataType(StdNodeIds.Boolean)
+      .setTypeDefinition(StdNodeIds.BaseDataVariableType)
+      .build()
+    node.setValue(OpcValues.toDataValue(BoolSignal(true), StdNodeIds.Boolean))
+    getNodeManager().addNode(node)
+  }
+  if failing then getLifecycleManager.addStartupTask(() => throw new IllegalStateException("namespace refused"))
 
 class OpcServerSpec extends AnyFunSpec with Matchers:
 
@@ -103,6 +129,49 @@ class OpcServerSpec extends AnyFunSpec with Matchers:
         noException should be thrownBy
           probe.bind(new java.net.InetSocketAddress("0.0.0.0", server.boundPort))
       finally probe.close()
+
+  // F_0023: the namespaces started before the failing one stayed registered, and nothing held
+  // them any more, so no later load or stop shut them down.
+  describe("OpcServer, when a load fails partway"):
+
+    /** A started server, and the Milo server behind it. */
+    def withServer(f: (OpcServer, OpcUaServer) => Unit): Unit =
+      var milo   = Option.empty[OpcUaServer]
+      val server = new OpcServer(OpcServerConfig(port = 0, serverName = "sigma-partial"), (c, t) =>
+        val s = new OpcUaServer(c, t)
+        milo = Some(s)
+        s)
+      server.start()
+      try f(server, milo.getOrElse(fail("no server was built")))
+      finally server.stop()
+
+    /** For each namespace, whether a client reads its variable. */
+    def served(server: OpcServer, namespaces: StubNamespace*): Seq[Boolean] =
+      val client = OpcUaClient.create(server.endpointUrl)
+      try
+        client.connect()
+        namespaces.map(ns => client.readValue(0.0, TimestampsToReturn.Neither, ns.variable).getStatusCode.isGood)
+      finally
+        try client.disconnect() catch case _: Exception => ()
+
+    it("serves none of its namespaces, the failing one included"):
+      withServer { (server, milo) =>
+        val first  = new StubNamespace(milo, "urn:test:first")
+        val second = new StubNamespace(milo, "urn:test:second", failing = true)
+        val third  = new StubNamespace(milo, "urn:test:third")
+        val thrown = the[Exception] thrownBy server.publish(Vector(first, second, third))
+        thrown.getMessage should include("refused")
+        served(server, first, second, third) shouldBe Seq(false, false, false)
+      }
+
+    it("serves the next load, and not what the failed one had started"):
+      withServer { (server, milo) =>
+        val dead = new StubNamespace(milo, "urn:test:first")
+        an[Exception] should be thrownBy server.publish(Vector(dead, new StubNamespace(milo, "urn:test:second", failing = true)))
+        val next = new StubNamespace(milo, "urn:test:next")
+        server.publish(Vector(next))
+        served(server, dead, next) shouldBe Seq(false, true)
+      }
 
   // SIGMA F_0078: it bound every interface by default and advertised 127.0.0.1 whatever it bound,
   // so a running simulation took anonymous writes from the network, and a client elsewhere

@@ -213,11 +213,20 @@ final class OpcServer private[opc] (
     val resolved = project.flattenAll.getOrElse(project)
     publish(new SigmaNamespace(server, resolved, Some(valueSource), units) +: scada(server, resolved, Some(valueSource), units))
 
-  /** Shuts down the last load's namespaces, then starts `namespaces` in their place. */
-  private def publish(namespaces: Vector[ManagedNamespaceWithLifecycle]): Unit =
+  /** Shuts down the last load's namespaces, then starts `namespaces` in their place. All of them
+    * or none: when one fails to start, it and those started before it are shut down and the
+    * failure is thrown, so the server publishes nothing until the next load (F_0023). */
+  private[opc] def publish(namespaces: Vector[ManagedNamespaceWithLifecycle]): Unit =
     unload()
-    namespaces.foreach(_.startup())
-    _loaded = namespaces
+    // Held before it starts: a namespace is registered first and fails after.
+    try namespaces.foreach { ns =>
+      _loaded = _loaded :+ ns
+      ns.startup()
+    }
+    catch
+      case NonFatal(e) =>
+        unload()
+        throw e
 
   private def unload(): Unit =
     _loaded.foreach(ns => try ns.shutdown() catch case NonFatal(_) => ())

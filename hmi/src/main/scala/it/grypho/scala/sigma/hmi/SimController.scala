@@ -186,11 +186,11 @@ final class SimController(
             run  <- CellRun.of(proj.cells, cellId, proj.modes, proj.wiring, asked, carried)
             _    <- SimController.swap(old, run,
                       bindNext = () => server.loadProject(proj, run, run.units.map((u, _) => cellId -> u).toSet),
-                      bindOld  = () => server.loadProject(oldProj, old, old.units.map((u, _) => cellId -> u).toSet))
+                      bindOld  = () => server.loadProject(oldProj, old, old.units.map((u, _) => cellId -> u).toSet),
+                      nodesChanged)
           yield
             running     = Some((server, run))
             startedFrom = Some(SimController.Started(raw, proj, cellId, run.units.map((u, vs) => u -> vs.phase.name).toMap))
-            nodesChanged()
         case _ => Left("no simulation is running")
     }
 
@@ -353,20 +353,25 @@ object SimController:
     * start `next`'s clock if `old`'s was running.
     *
     * When binding `next` fails, `old` goes on as it was (SIGMA F_0152): bound again and ticking if it
-    * was. Before, the run stayed "running" on a stopped clock, with no way back but a stop. */
+    * was. Before, the run stayed "running" on a stopped clock, with no way back but a stop.
+    *
+    * `nodesChanged` is called either way (F_0023): binding `next` takes `old`'s nodes down before
+    * it can fail, so what is bound again is new nodes too. */
   private[hmi] def swap(
-      old: CellRun, next: CellRun, bindNext: () => Unit, bindOld: () => Unit
+      old: CellRun, next: CellRun, bindNext: () => Unit, bindOld: () => Unit, nodesChanged: () => Unit
   ): Either[String, Unit] =
     val wasTicking = old.isTicking
     old.stopTicking()
     try
       bindNext()
       if wasTicking then next.startTicking()
+      nodesChanged()
       Right(())
     catch
       case NonFatal(e) =>
         try bindOld() catch case NonFatal(_) => ()
         if wasTicking then old.startTicking()
+        nodesChanged()
         Left(s"reload failed: ${e.getMessage}")
 
   /** What a run was started from (SIGMA F_0120): the project as edited, to tell when it changed;

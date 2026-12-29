@@ -320,8 +320,8 @@ with a preview of what it would change.
 
 **Watching values.** `/api/events` is a server-sent event stream of every readable node in
 SIGMA's namespace, through one OPC UA subscription. Starting, stopping or reloading a
-simulation ends every open stream; the browser reconnects and subscribes to the nodes the new
-run has. At most 16 streams are open at once, each holding a thread and a subscription; another
+simulation, a reload that fails included, ends every open stream; the browser reconnects and
+subscribes to the nodes the run has now. At most 16 streams are open at once, each holding a thread and a subscription; another
 answers 503. A stream holds at most 4096 unsent frames: a client that stops reading (a suspended
 laptop, a stuck proxy) has its stream ended rather than the server's memory filled, and
 reconnects when it reads again. `POST /api/write` with
