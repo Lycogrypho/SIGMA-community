@@ -189,7 +189,7 @@ final class HmiApi(
   private def indexHandler =
     val shell = resourceHandler("/hmi/index.html", "text/html; charset=UTF-8")
     handle { exchange =>
-      val offered = HttpSupport.parseQuery(exchange.getRequestURI.getRawQuery).get("token")
+      val offered = HttpSupport.query(exchange).get("token")
       (authToken, offered) match
         case (Some(expected), Some(g)) if HmiApi.isAuthorized(Some(g), Some(expected)) =>
           exchange.getResponseHeaders.set("Set-Cookie", HmiApi.tokenCookie(boundPort, expected))

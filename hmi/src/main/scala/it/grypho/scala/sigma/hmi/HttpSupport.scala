@@ -82,7 +82,12 @@ private[hmi] object HttpSupport:
     try respondJson(exchange, code, errorJson(message))
     catch case _: Exception => ()
 
-  /** Parse a URL-encoded `a=1&b=2` query string or form body into a decoded map.
+  /** The request's query, decoded once (F_0020). `URI.getQuery` is decoded already: given to
+    * [[parseQuery]] it was decoded twice, which cut a value at its `&`, made its `+` a space and
+    * dropped one holding a `%`. Every route reads its query here. */
+  def query(exchange: HttpExchange): Map[String, String] = parseQuery(exchange.getRequestURI.getRawQuery)
+
+  /** Parse a URL-encoded `a=1&b=2` query string, still encoded, or form body into a decoded map.
     *
     * Total: a segment with no `=`, or one whose percent-escape is malformed
     * (`%zz`, a trailing `%`), is dropped rather than thrown. `URLDecoder` throws

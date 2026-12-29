@@ -2,7 +2,7 @@ package it.grypho.scala.sigma.hmi.project
 
 import com.sun.net.httpserver.{HttpExchange, HttpHandler}
 import it.grypho.scala.sigma.generators.*
-import it.grypho.scala.sigma.hmi.HttpSupport.{errorJson as errJson, parseQuery, readBody, respondJson, respondThrowable}
+import it.grypho.scala.sigma.hmi.HttpSupport.{errorJson as errJson, query, readBody, respondJson, respondThrowable}
 import it.grypho.scala.sigma.hmicore.*
 import it.grypho.scala.sigma.persistence.{LibraryEntry, LibraryEntryMeta, LibraryKind, LibraryStore, OpenError, ProjectFolder, SigmaProject}
 // Aliased: `hmicore.*` above brings its own wire-mirror LayoutSidecar, and the
@@ -990,7 +990,7 @@ final class ProjectApi(initial: SigmaProject, initialPath: Option[Path] = None, 
       // overwriting whatever folder happened to be open before.
       case ("POST", "/api/project/load") =>
         val body = readBody(exchange)
-        val name = parseQuery(exchange.getRequestURI.getQuery).getOrElse("name", "imported project")
+        val name = query(exchange).getOrElse("name", "imported project")
         // Migrated, not only decoded (SIGMA D_0040): an older file dropped here skipped every step
         // that rewrites content.
         SigmaProject.readAnyVersion(body, xml = body.trim.startsWith("<"))
@@ -1108,7 +1108,7 @@ final class ProjectApi(initial: SigmaProject, initialPath: Option[Path] = None, 
         respondJson(exchange, 200, write(platforms.all.map(p => PlatformNode(p.name, p.label)), indent = 2))
 
       case ("POST", "/api/project/generate") =>
-        val q = parseQuery(exchange.getRequestURI.getQuery)
+        val q = query(exchange)
         q.get("platform") match
           case None => respondJson(exchange, 400, errJson("missing 'platform' query parameter"))
           case Some(pl) =>

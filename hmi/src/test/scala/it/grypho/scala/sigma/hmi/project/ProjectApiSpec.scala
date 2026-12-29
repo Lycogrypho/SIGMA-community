@@ -446,6 +446,14 @@ class ProjectApiSpec extends AnyFunSpec with BeforeAndAfterAll:
       // …and therefore a plain save has nowhere to go.
       assert(send("POST", "/api/project/save")._1 == 400)
 
+    // F_0020 — the query was decoded twice: '&' ended the name, '+' became a space, and a '%' dropped it.
+    it("load keeps a name with '&', '+' and '%'"):
+      resetProject()
+      val enc = java.net.URLEncoder.encode("R&D +5%.json", StandardCharsets.UTF_8).replace("+", "%20")
+      assert(send("POST", s"/api/project/load?name=$enc", SigmaProject.encode(TestProjectFixture.project))._1 == 200)
+      val described = ujson.read(send("GET", "/api/project/origin")._2)("describe").str
+      assert(described.contains("R&D +5%.json"), s"got $described")
+
     it("load accepts a legacy XML file as an import"):
       val (status, _) = send("POST", "/api/project/load?name=old.xml",
         SigmaProject.encodeXml(TestProjectFixture.project))
@@ -591,6 +599,18 @@ class ProjectApiSpec extends AnyFunSpec with BeforeAndAfterAll:
       assert(status == 422)
       assert(ujson.read(body)("error").str.contains("cmd"))
       resetProject()
+
+    // F_0020 — decoded twice, 'R&D' was generated into a folder 'R'.
+    it("writes into the folder 'out' names when it holds '&', '+' or '%'"):
+      resetProject()
+      val root = Files.createTempDirectory("sigma-gen-query")
+      for name <- Vector("R&D", "a+b", "50%25") do
+        val out = root.resolve(name)
+        val enc = java.net.URLEncoder.encode(out.toString, StandardCharsets.UTF_8)
+        val (status, body) = send("POST", s"/api/project/generate?platform=st&out=$enc")
+        assert(status == 200, body)
+        assert(ujson.read(body)("outDir").str == out.toString)
+        assert(Files.isDirectory(out))
 
     it("returns 400 for an unknown platform"):
       val (status, _) = send("POST", "/api/project/generate?platform=nope")

@@ -1,7 +1,7 @@
 package it.grypho.scala.sigma.hmi
 
 import com.sun.net.httpserver.{HttpExchange, HttpHandler}
-import it.grypho.scala.sigma.hmi.HttpSupport.{errorJson, parseQuery, respondJson, respondThrowable}
+import it.grypho.scala.sigma.hmi.HttpSupport.{errorJson, query, respondJson, respondThrowable}
 import it.grypho.scala.sigma.persistence.{AtomicFile, LayoutSidecar, LayoutStore, ProjectFolder}
 
 import java.nio.file.{Files, Path}
@@ -75,8 +75,7 @@ final class LayoutApi(folderPath: () => Option[Path]):
                 Using.resource(exchange.getResponseBody)(_.write(bytes))
 
           case "POST" =>
-            val q   = parseQuery(exchange.getRequestURI.getQuery)
-            val ext = q.getOrElse("ext", "png").toLowerCase.stripPrefix(".")
+            val ext = query(exchange).getOrElse("ext", "png").toLowerCase.stripPrefix(".")
             if !Set("png", "jpg", "jpeg", "svg", "gif").contains(ext) then
               respondJson(exchange, 400, errorJson(s"unsupported image extension '$ext' (expected png, jpg, svg, or gif)"))
             else
