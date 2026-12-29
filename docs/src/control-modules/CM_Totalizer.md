@@ -52,8 +52,12 @@ reads the total itself (`Val_Eff`) in a condition.
 | `Status_Reached` | `BOOL` | FB | `FALSE` | the total reached the preset |
 | `Commands_Reset` | `BOOL` | EM state / SCADA | `FALSE` | level: zeroes the total, then clears itself |
 | `Val_Rate` | `REAL` | generated wiring | `0.0` | the source's `Val_Eff` |
-| `Val_Total` | `REAL` | FB | `0.0` | retained |
-| `Val_Eff` | `REAL` | FB | `0.0` | the total |
+| `Val_Total` | `LREAL` | FB | `0.0` | retained |
+| `Val_Eff` | `REAL` | FB | `0.0` | the total, rounded to a `REAL`'s seven digits |
+
+The total is an `LREAL`, which the controller must support: a `REAL` holds about seven digits, so
+with 100 per hour it would stop counting at 524,288, where a second adds less than half its last
+digit. Only the value read, `Val_Eff`, is rounded.
 
 `Config_SourceTag` is design-time: `Validate` refuses one naming no module of the unit, or a
 module that is not an AI.
@@ -63,10 +67,10 @@ module that is not an AI.
 ```iecst
 IF rec.Commands_Reset THEN rec.Val_Total := 0.0; rec.Commands_Reset := FALSE; END_IF;
 IF Tick_1s AND (rec.Val_Rate > rec.Config_LowCutoff) AND (rec.Config_RateTimeBase > 0.0) THEN
-    rec.Val_Total := rec.Val_Total + rec.Val_Rate / rec.Config_RateTimeBase;
+    rec.Val_Total := rec.Val_Total + REAL_TO_LREAL(rec.Val_Rate / rec.Config_RateTimeBase);
 END_IF;
-rec.Val_Eff := rec.Val_Total;
-rec.Status_Reached := (rec.Config_Preset > 0.0) AND (rec.Val_Total >= rec.Config_Preset);
+rec.Val_Eff := LREAL_TO_REAL(rec.Val_Total);
+rec.Status_Reached := (rec.Config_Preset > 0.0) AND (rec.Val_Total >= REAL_TO_LREAL(rec.Config_Preset));
 ```
 
 ## 11. Generated wiring and placement

@@ -36,6 +36,25 @@ class AccumulatorGenerationSpec extends AnyFunSpec with Matchers:
       at(files, "cm_runhour.st") should include("VAR_GLOBAL RETAIN\n    RH_01 : CM_RunHour := (Config_Tag := 'RH-01'")
       at(files, "cm_runhour.st") should include("Config_MaintInterval := 500")
 
+    // F_0018 — a REAL holds 24 bits: past 524 288 a second of 100 per hour is less than half its
+    // last one, and the retained total stopped for good.
+    it("keeps a total in a type a second of a slow rate still moves when it is large"):
+      val library  = at(files, "cm_totalizer_library.st")
+      val declared = """Val_Total\s*:\s*(\w+)""".r.findFirstMatchIn(library).fold("")(_.group(1))
+      def round(v: Double): Double = declared match
+        case "REAL"  => v.toFloat.toDouble
+        case "LREAL" => v
+        case other   => fail(s"Val_Total is declared '$other'")
+      val second = (100.0f / 3600.0f).toDouble
+      val after  = (1 to 3600).foldLeft(600000.0)((total, _) => round(total + second))
+      after shouldBe 600100.0 +- 0.01
+
+    it("converts between the total and the REALs around it explicitly"):
+      val library = at(files, "cm_totalizer_library.st")
+      library should include("rec.Val_Total + REAL_TO_LREAL(rec.Val_Rate / rec.Config_RateTimeBase)")
+      library should include("rec.Val_Eff := LREAL_TO_REAL(rec.Val_Total);")
+      library should include("rec.Val_Total >= REAL_TO_LREAL(rec.Config_Preset)")
+
     it("holds the meter reset in the state that commands it"):
       at(files, "em_U_01_EM_01.st") should include("RH_01.Commands_Reset := TRUE;")
 

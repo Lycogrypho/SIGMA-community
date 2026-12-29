@@ -23,7 +23,7 @@ STRUCT
 
     (* 4.4 Values *)
     Val_Rate             : REAL    := 0.0;   (* wired from the source module's Val_Eff before the FB call *)
-    Val_Total            : REAL    := 0.0;   (* the record is RETAIN *)
+    Val_Total            : LREAL   := 0.0;   (* the record is RETAIN; a REAL stops counting once a second's share is under half its last bit *)
     Val_Eff              : REAL    := 0.0;   (* the total, read by conditions and the SCADA *)
 END_STRUCT
 END_TYPE
@@ -46,11 +46,11 @@ END_IF;
 
 (* §9 Integration — one second of the rate per tick, above the cut-off *)
 IF Tick_1s AND (rec.Val_Rate > rec.Config_LowCutoff) AND (rec.Config_RateTimeBase > 0.0) THEN
-    rec.Val_Total := rec.Val_Total + rec.Val_Rate / rec.Config_RateTimeBase;
+    rec.Val_Total := rec.Val_Total + REAL_TO_LREAL(rec.Val_Rate / rec.Config_RateTimeBase);
 END_IF;
-rec.Val_Eff := rec.Val_Total;
+rec.Val_Eff := LREAL_TO_REAL(rec.Val_Total);
 
 (* §10 Preset *)
-rec.Status_Reached := (rec.Config_Preset > 0.0) AND (rec.Val_Total >= rec.Config_Preset);
+rec.Status_Reached := (rec.Config_Preset > 0.0) AND (rec.Val_Total >= REAL_TO_LREAL(rec.Config_Preset));
 
 END_FUNCTION_BLOCK
