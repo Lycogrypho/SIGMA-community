@@ -236,7 +236,9 @@ and heartbeat; with none the controller goes stale and its AOs take their fallba
 A scenario makes a run repeatable: units started, signals injected at given ticks, outer
 states (and inner sub-statuses) expected at given ticks. `ScenarioRunner` replays it
 headless against the same `CellRun`; `sigma simulate <project>` runs a project's scenarios
-and exits 1 if any fails, so a scenario is an acceptance test in CI.
+and exits 1 if any fails, so a scenario is an acceptance test in CI. A run is at most 86,400
+ticks, a simulated day. An injection belongs to one of its ticks, from 1; an expectation too, or to
+tick 0, the state before the first. A scenario with one outside them does not run, and says why.
 
 ```scala mdoc
 val capperCompletes = cellScenario("capper completes", "Line", ticks = 3)(start("CAP", "cap"))()(

@@ -276,12 +276,12 @@ A scenario is a repeatable simulation of a whole cell on one clock, replayed by 
 
 | Builder | Builds | Arguments and defaults | Limits |
 |---|---|---|---|
-| `scenario(name, cell, unit, phase, ticks = 10)(injections*)(expectations*)` | a one-unit scenario | 10 ticks | expectations past `ticks` are refused |
-| `cellScenario(name, cell, ticks = 10)(starts*)(injections*)(expectations*)` | a multi-unit scenario | 10 ticks | — |
+| `scenario(name, cell, unit, phase, ticks = 10)(injections*)(expectations*)` | a one-unit scenario | 10 ticks | `ticks` 1 to `Scenario.MaxTicks` (86400) |
+| `cellScenario(name, cell, ticks = 10)(starts*)(injections*)(expectations*)` | a multi-unit scenario | 10 ticks | the same |
 | `start(unit, phase)` | a unit started in a phase | — | once per unit |
-| `inject(tick, tag, value)` | set a tag at the start of a tick; reaches every unit | — | tag must be used by the cell |
-| `expect(tick, outerState, subStatus = None)` | what the only started unit must be in | outer state by label (`"Execute"`) | only when one unit is started |
-| `expectOn(unit, tick, outerState, subStatus = None)` | an expectation on one unit | — | — |
+| `inject(tick, tag, value)` | set a tag at the start of a tick; reaches every unit | — | tag must be used by the cell; tick 1 to `ticks` |
+| `expect(tick, outerState, subStatus = None)` | what the only started unit must be in | outer state by label (`"Execute"`) | only when one unit is started; tick 0, before the first, to `ticks` |
+| `expectOn(unit, tick, outerState, subStatus = None)` | an expectation on one unit | — | tick 0 to `ticks` |
 
 ### I/O map
 

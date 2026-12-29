@@ -58,8 +58,8 @@ final class SimController(
   /** Where the run was started from, so it can be rebuilt in place (M38.4) and compared against
     * the live project. */
   private var startedFrom: Option[SimController.Started] = None
-  /** Injections made during this run, in tick order — the raw material a
-    * scenario is recorded from (M38.8). */
+  /** Injections made during this run, in tick order, each with the tick that first reads it: the
+    * one after the last run (F_0017) — the raw material a scenario is recorded from (M38.8). */
   private var injections: Vector[(Int, String, Double)] = Vector.empty
 
   /** True while a simulation is active. */
@@ -124,7 +124,7 @@ final class SimController(
 
   /** A field signal, seen by every unit of the run (SIGMA DesignNotes §5.50). */
   def inject(tag: String, value: Double): Either[String, Unit] = withRun { (_, run) =>
-    injections = injections :+ (run.tickCount, tag, value)
+    injections = injections :+ (run.tickCount + 1, tag, value)
     run.write(Tag(tag), RealSignal(value.toFloat))
   }
 
@@ -222,7 +222,7 @@ final class SimController(
               cell         = cellId,
               starts       = started.map((u, vs) => ScenarioStart(u, phases.getOrElse(u, vs.phase.name))),
               // At least one tick, and never fewer than the last injection needs.
-              ticks        = math.max(1, at),
+              ticks        = injections.map(_._1).foldLeft(math.max(1, at))(math.max),
               injections   = injections.map((t, tag, v) => ScenarioInjection(t, Tag(tag), v)),
               expectations = started.map((u, vs) =>
                 ScenarioExpectation(at, vs.snapshot.phaseState.toString, unit = Some(u)))

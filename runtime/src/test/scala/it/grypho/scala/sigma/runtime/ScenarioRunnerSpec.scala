@@ -124,6 +124,33 @@ class ScenarioRunnerSpec extends AnyFunSpec with Matchers:
       Validate.scenarios(Vector(sc(ticks = 3, expectations = Vector(ScenarioExpectation(9, "Execute")))), cells)
         .left.getOrElse(Nil).map(_.message).mkString should include("only 3 ticks long")
 
+    // F_0017 — the run neither applies an injection outside its ticks nor checks an expectation
+    // there, so each passed having tested nothing; and a run of any length was accepted.
+    val outOfRange = Vector(
+      "injects at tick 0"               -> sc(ticks = 3, injections = Vector(ScenarioInjection(0, level, 80.0))),
+      "injects at tick -2"              -> sc(ticks = 3, injections = Vector(ScenarioInjection(-2, level, 80.0))),
+      "injects at tick 4"               -> sc(ticks = 3, injections = Vector(ScenarioInjection(4, level, 80.0))),
+      "expects at tick -1"              -> sc(ticks = 3, expectations = Vector(ScenarioExpectation(-1, "Held"))),
+      "ticks must be 1 to"              -> sc(ticks = Scenario.MaxTicks + 1),
+      "ticks must be 1 to"              -> sc(ticks = 0)
+    )
+
+    it("rejects an injection or an expectation outside the run's ticks, and a run too long"):
+      for (why, s) <- outOfRange do
+        Validate.scenarios(Vector(s), cells).left.getOrElse(Nil).map(_.message).mkString should include(why)
+
+    it("accepts the first and the last tick, and the longest run"):
+      val s = sc(ticks = Scenario.MaxTicks,
+        injections   = Vector(ScenarioInjection(1, level, 80.0), ScenarioInjection(Scenario.MaxTicks, level, 80.0)),
+        expectations = Vector(ScenarioExpectation(0, "Execute"), ScenarioExpectation(Scenario.MaxTicks, "Held")))
+      Validate.scenarios(Vector(s), cells).isRight shouldBe true
+
+    it("is not needed for a run to refuse them: a run says why instead of passing"):
+      for (why, s) <- outOfRange :+ ("expects at tick 9" -> sc(ticks = 3, expectations = Vector(ScenarioExpectation(9, "Execute")))) do
+        val r = ScenarioRunner.run(cells, s)
+        withClue(s"$why: ")(r.passed shouldBe false)
+        r.error.mkString should include(why)
+
     it("rejects two scenarios with the same name"):
       Validate.scenarios(Vector(sc(), sc()), cells)
         .left.getOrElse(Nil).map(_.message).mkString should include("duplicate")

@@ -870,9 +870,9 @@ final case class ScenarioStart(unit: String, phase: String)
   * their phase, and injections are cell-wide.
   *
   * @param starts which units are started, and in which phase
-  * @param ticks how long to run; expectations beyond this never get a chance to
-  *              hold, so `Validate` rejects them rather than letting a scenario
-  *              pass by never reaching the assertion
+  * @param ticks how long to run, up to [[Scenario.MaxTicks]]; an injection or an expectation
+  *              outside it is refused ([[Scenario.tickProblems]]) rather than letting a
+  *              scenario pass by never reaching the assertion
   */
 final case class Scenario(
     name:         String,
@@ -890,7 +890,29 @@ final case class Scenario(
   def unitOf(e: ScenarioExpectation): Option[String] =
     e.unit.orElse(if starts.size == 1 then starts.headOption.map(_.unit) else None)
 
+  /** Why the run could not do what its ticks say (F_0017): it is too long, or an injection or an
+    * expectation is at a tick it never reaches, which would be skipped and pass having tested
+    * nothing. Injections are applied from tick 1; tick 0, before the first, can only be
+    * expected at. Refused by `Validate`, and by the runner itself, which a front end may
+    * call on a project nothing validated. */
+  def tickProblems: Vector[String] =
+    def past(what: String, tick: Int) =
+      Option.when(tick > ticks)(s"$what at tick $tick, but the run is only $ticks ticks long")
+    if ticks < 1 || ticks > Scenario.MaxTicks then Vector(s"ticks must be 1 to ${Scenario.MaxTicks}, was $ticks")
+    else
+      injections.flatMap(i =>
+        Option.when(i.tick < 1)(s"injects at tick ${i.tick}, but the first tick is 1").orElse(past("injects", i.tick))) ++
+        expectations.flatMap(e =>
+          Option.when(e.tick < 0)(s"expects at tick ${e.tick}, but the earliest is 0, before the first tick")
+            .orElse(past("expects", e.tick)))
+
 object Scenario:
+  /** The longest run: a simulated day, a tick being a second (F_0017). The count comes from a
+    * project file or an HMI request, and the run holds its thread until the end. Measured
+    * 2026-12-29 on JDK 25: 0.07 ms a tick with 10 modules, 9 ms with 500, 117 ms with 1 500, so
+    * a day takes 6 s, 13 minutes and 2.8 hours. */
+  val MaxTicks = 86400
+
   /** A scenario starting one unit — the only kind before SIGMA F_0047. */
   def single(
       name: String, cell: String, unit: String, phase: String, ticks: Int = 10,
@@ -2420,13 +2442,11 @@ object Validate:
              }
       (targets ++ starts).map(err)
         ++ (if sc.name.trim.isEmpty then List(err("name must not be blank")) else Nil)
-        ++ (if sc.ticks <= 0 then List(err(s"ticks must be positive, was ${sc.ticks}")) else Nil)
+        ++ sc.tickProblems.map(err)
         ++ sc.injections.filterNot(i => known(i.tag.value)).toList.map: i =>
              err(s"injects '${i.tag.value}', which is not a signal in this project")
         ++ sc.expectations.filterNot(e => PhaseStateNames(e.outerState)).toList.map: e =>
              err(s"expects unknown outer state '${e.outerState}'")
-        ++ sc.expectations.filter(_.tick > sc.ticks).toList.map: e =>
-             err(s"expects at tick ${e.tick}, but the run is only ${sc.ticks} ticks long")
         ++ FiniteNumbers.errors(s"scenario '${sc.name}'", sc)
     val dupes = list.map(_.name).groupBy(identity).collect {
       case (n, g) if g.size > 1 => ValidationError.InvalidScenario(n, "duplicate scenario name")

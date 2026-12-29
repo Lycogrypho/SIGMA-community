@@ -96,3 +96,19 @@ class SimMultiUnitSpec extends AnyFunSpec with Matchers:
         sc.starts shouldBe Vector(ScenarioStart("U-02", "drain"))
         sc.expectations.map(e => (e.unit, e.outerState)) shouldBe Vector((Some("U-02"), "Idle"))
       }
+
+    // F_0017 — recorded at the tick before, it replayed one tick early, or never when made before
+    // the first tick.
+    it("records an injection at the tick that first reads it, and runs long enough to apply it"):
+      withRun { (sim, c, ns) =>
+        c.writeValue(new NodeId(ns, "Plant/Plant/U-02/runtime/phase_cmd/Reset"), java.lang.Boolean.TRUE)
+        eventually(value(c, ns, "U-02/runtime/phase_state") == idle) shouldBe true
+        sim.pause() shouldBe Right(())
+        val at = sim.status(None).tickCount
+        sim.inject("LT-01", 5.0) shouldBe Right(())
+        val expected = Vector(ScenarioInjection(at + 1, Tag("LT-01"), 5.0))
+        def recorded() = sim.record("r").fold(fail(_), sc => (sc.injections, sc.ticks, sc.tickProblems))
+        recorded() shouldBe (expected, at + 1, Vector.empty)   // paused: the tick that reads it is still to come
+        sim.step() shouldBe Right(())
+        recorded() shouldBe (expected, at + 1, Vector.empty)
+      }

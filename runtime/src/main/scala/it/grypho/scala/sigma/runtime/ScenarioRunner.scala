@@ -13,7 +13,7 @@ final case class AssertionResult(
 /** What running one [[it.grypho.scala.sigma.core.behavior.Scenario Scenario]] proved.
   *
   * `error` is set only when the scenario could not be run at all — a missing
-  * phase, say. That is distinct from failing: a scenario that ran and disagreed
+  * phase, or an expectation at a tick the run never reaches. That is distinct from failing: a scenario that ran and disagreed
   * has results to read, while one that never ran has nothing to say about the
   * logic, and conflating them would report a typo as a behavioural regression.
   */
@@ -58,6 +58,7 @@ object ScenarioRunner:
   ): ScenarioResult =
     val built = for
       _    <- Either.cond(scenario.starts.nonEmpty, (), "the scenario starts no unit")
+      _    <- scenario.tickProblems.headOption.toLeft(())   // F_0017 — skipped, they would pass unchecked
       // SIGMA F_0056 — a received signal from another cell is set by an injection on its name.
       run  <- CellRun.of(cells, scenario.cell, modes, wiring, scenario.starts.map(s => s.unit -> s.phase).toMap)
     yield run
