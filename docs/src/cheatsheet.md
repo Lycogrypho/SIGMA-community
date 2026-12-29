@@ -322,7 +322,7 @@ Render every finding with `ValidationError.message`, the one formatter; never ma
 | Limit | Value |
 |---|---|
 | EM nesting depth | 2 (`Validate.MaxEmDepth`) |
-| EM id | no `/` |
+| Cell name, unit id, EM id | no `/` |
 | `Str` parameter | 80 characters |
 | Controller ID | 3–5 characters, starting with a letter; `SCADA` reserved |
 | Control-module tags | unique per cell |

@@ -616,19 +616,26 @@ class ProjectApiSpec extends AnyFunSpec with BeforeAndAfterAll:
       val (status, _) = send("POST", "/api/project/generate?platform=nope")
       assert(status == 400)
 
-    // SIGMA F_0111 — a cell name reaches a path segment of every generated file.
+    // SIGMA F_0111 — a cell name reaches a path segment of every generated file. Such a project is
+    // refused when loaded (F_0030), and again by generate when the server was given it unvalidated.
     it("returns 422 and writes nothing when a cell name would leave the output folder"):
       val unit = ProcessUnit("U-01", "", ConditionCatalog(Map.empty), Vector.empty,
         Phases(PhaseModelKind.StateMachine, Vector.empty))
       val proj = SigmaProject(cells = Vector(ProcessCell("../../escaped", "Cell", Vector(unit))))
-      assert(send("POST", "/api/project/load", SigmaProject.encode(proj))._1 == 200)
-      val root = Files.createTempDirectory("sigma-gen-escape")
-      val out  = root.resolve("a").resolve("b")
-      val (status, body) = send("POST", s"/api/project/generate?platform=st&out=${out.toString.replace("\\", "/")}")
-      assert(status == 422, body)
-      assert(ujson.read(body)("error").str.contains("outside"))
-      assert(!Files.exists(root.resolve("escaped")))
-      resetProject()
+      val (loaded, why) = send("POST", "/api/project/load", SigmaProject.encode(proj))
+      assert(loaded == 400 && why.contains("../../escaped"), why)
+
+      val root  = Files.createTempDirectory("sigma-gen-escape")
+      val out   = root.resolve("a").resolve("b")
+      val other = new HmiServer(proj, None, port = 0)
+      other.start()
+      try
+        val (status, body) = ProjectApiFixture.send(http, other.boundPort)(
+          "POST", s"/api/project/generate?platform=st&out=${out.toString.replace("\\", "/")}", "")
+        assert(status == 422, body)
+        assert(ujson.read(body)("error").str.contains("../../escaped"))
+        assert(!Files.exists(root.resolve("escaped")))
+      finally other.stop()
 
     // SIGMA F_0111 — a relative 'out' lands in the project, not the server's working directory.
     it("resolves a relative 'out' against the project folder"):

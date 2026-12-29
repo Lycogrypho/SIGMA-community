@@ -68,8 +68,8 @@ the [cheat sheet](cheatsheet.md); the control-module blocks themselves are speci
   `MOD`, in any case) where the name stands alone in the code: a tag, a phase's parameter, an
   equipment module's parameter its block takes as an input, and the id of an equipment module
   inside another. A tag a condition reads must not contain `,`, `(` or `)`, nor start or end with
-  a space; validation refuses one that does. An equipment module's id
-  and a control module's tag must not contain `/` at all, since it separates an inner module's
+  a space; validation refuses one that does. A cell's name, a unit's id, an equipment module's id
+  and a control module's tag must not contain `/` at all, since it separates the parts of a
   path; validation refuses one that does. Two names that fold to
   one identifier where they share a scope (`TK-01` and `TK_01`, or `TK_01` and `tk_01`, since
   the PLC ignores case) are refused by validation. So are two cells, or two controllers, whose

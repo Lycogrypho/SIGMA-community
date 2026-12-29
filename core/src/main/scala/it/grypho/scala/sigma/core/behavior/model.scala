@@ -1098,6 +1098,9 @@ enum ValidationError:
   case InvalidCmConfigRef(location: String, fieldName: String, value: String, reason: String)
   /** An EM id contains a `/` character, which is reserved for [[EmRef]] slash-path syntax. */
   case InvalidEmId(location: String, id: String)
+  /** A cell name or a unit id contains a `/` (F_0030). `<cell>/<unit>/` is the prefix of the unit's
+    * node and runtime names, so with units `B` and `B/C` a command to the second reached the first. */
+  case InvalidScopeName(what: String, name: String)
   /** A control-module tag, a composite's channel included, contains a `/`: its node and its
     * runtime names would read as an inner EM's (SIGMA F_0142). */
   case InvalidCmTag(location: String, tag: String)
@@ -1251,6 +1254,7 @@ enum ValidationError:
     case MissingCmConfigText(loc, field)          => s"$loc: config field '$field' must be set"
     case InvalidCmConfigRef(loc, field, v, why)   => s"$loc: config field '$field' names '$v', $why"
     case InvalidEmId(loc, id)                     => s"$loc: EM id '$id' must not contain '/'"
+    case InvalidScopeName(what, name)             => s"$what '$name' must not contain '/'"
     case InvalidCmTag(loc, tag)                   => s"$loc: control module tag '$tag' must not contain '/'"
     case DuplicateInnerEmId(loc, id)              => s"$loc: duplicate inner EM id '$id'"
     case EmNestingTooDeep(path, depth)            =>
@@ -1519,19 +1523,22 @@ object Validate:
     *
     * Also rejects sibling names that would generate colliding artifacts (1.10): unit ids
     * within the cell, phase names within a unit, EM ids among siblings at every nesting
-    * level, and CM tags across the cell (they share one `globals` block); and any number that is
-    * NaN or infinite (F_0014).
+    * level, and CM tags across the cell (they share one `globals` block); a `/` in the cell's name or
+    * a unit's id (F_0030); and any number that is NaN or infinite (F_0014).
     */
   def processCell(cell: ProcessCell): Either[List[ValidationError], ProcessCell] =
     val errors = cell.units.flatMap(unitErrors)
 
+    val scopeErrors  =
+      (Vector("cell name" -> cell.name) ++ cell.units.map(u => s"cell '${cell.name}' / unit id" -> u.id))
+        .collect { case (what, name) if name.contains('/') => ValidationError.InvalidScopeName(what, name) }
     val unitIdErrors = collisionErrors(s"cell '${cell.name}' / unit ids", cell.units.map(_.id))
     // One globals block per cell, so CM tags collide cell-wide rather than per unit.
     val cmTagErrors  =
       collisionErrors(s"cell '${cell.name}' / CM tags",
         cell.units.flatMap(u => flattenCmTags(u.equipmentModules).toVector))
 
-    result(cell, errors.toList ++ unitIdErrors ++ cmTagErrors ++ FiniteNumbers.errors(s"cell '${cell.name}'", cell))
+    result(cell, errors.toList ++ scopeErrors ++ unitIdErrors ++ cmTagErrors ++ FiniteNumbers.errors(s"cell '${cell.name}'", cell))
 
   private def unitErrors(u: ProcessUnit): List[ValidationError] =
     val emPathMap  = buildEmPathMap(u.equipmentModules)
