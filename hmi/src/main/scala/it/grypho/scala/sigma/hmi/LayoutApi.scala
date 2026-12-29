@@ -20,8 +20,10 @@ import scala.util.Using
   *
   * @param folderPath  thunk that returns the current project-folder path;
   *                    read on every request so a project reload updates it.
+  * @param lock        held while the layout is written: the one a move holds while it carries
+  *                    the overlays along in the same file (F_0021).
   */
-final class LayoutApi(folderPath: () => Option[Path]):
+final class LayoutApi(folderPath: () => Option[Path], lock: AnyRef):
 
   /** Handler for the `/api/layout` context.
     *
@@ -43,7 +45,7 @@ final class LayoutApi(folderPath: () => Option[Path]):
             LayoutSidecar.decode(body) match
               case Left(err) => respondJson(exchange, 400, errorJson(err))
               case Right(layout) =>
-                LayoutStore.write(dir, layout)
+                lock.synchronized(LayoutStore.write(dir, layout))
                 exchange.sendResponseHeaders(204, -1)
 
           case method =>

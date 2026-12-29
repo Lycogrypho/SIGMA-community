@@ -132,7 +132,7 @@ class HmiApiLifecycleSpec extends AnyFunSpec:
     it("answers a route's 500 without the exception's message"):
       val secret = "cannot read C:\\Users\\someone\\plant\\project.json"
       val server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
-      server.createContext("/api/pid", new LayoutApi(() => throw new IllegalStateException(secret)).pidHandler)
+      server.createContext("/api/pid", new LayoutApi(() => throw new IllegalStateException(secret), new AnyRef).pidHandler)
       server.start()
       try
         val resp = java.net.http.HttpClient.newHttpClient().send(

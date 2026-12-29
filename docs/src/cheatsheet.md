@@ -463,7 +463,7 @@ What the HMI's structural actions do ([OPC UA and the HMI](opc-hmi.md)).
 
 | Action | Behaviour | Limits |
 |---|---|---|
-| **Move CM** (⇄), **Move EM**, **Move Unit** | relocates to `cell/unit`, `cell/unit/em` or `cell/unit/em/parentEm`; promoting and demoting an inner EM are the same move | a command travels only to a state of the same name; phase assignments never cross units; a cross-unit interlock is cleared; a cross-cell tag collision is refused |
+| **Move CM** (⇄), **Move EM**, **Move Unit** | relocates to `cell/unit`, `cell/unit/em` or `cell/unit/em/parentEm`; promoting and demoting an inner EM are the same move | a command travels only to a state of the same name; phase assignments never cross units; a cross-unit interlock is cleared; a cross-cell tag collision is refused; the P&ID overlays follow, so the view on screen is saved to `layout.json` first |
 | Unit moved to another cell | takes its scenarios | — |
 | **Promote to class** | moves an EM's parameters, CMs, states, inner EMs and CM config into an `EmClass` and binds it; badge `class: <name>` | rewrites the unit's condition tags to slot references (`LT-01` → `$LT-01`); generated code byte-identical before and after |
 | Inner EM promotion | by slash path, `SKID-01/P-01` | — |

@@ -88,9 +88,7 @@ private[hmifrontend] object ProjectDialogs:
               case Right(h) =>
                 newOpenVar.set(false)
                 hierVar.set(Some(h)); errorVar.set(None)
-                setSelection(Selection.Empty)
-                forcedVar.set(Map.empty)
-                refresh()
+                projectReplaced()
               case Left(e) => errorVar.set(Some(e.error))
             }
           }
@@ -143,9 +141,7 @@ private[hmifrontend] object ProjectDialogs:
   private def handleOpen(r: Either[MutationError, OpenFolderResponse]): Unit = r match
     case Right(resp) if resp.ok =>
       missingVar.set(None); errorVar.set(None)
-      setSelection(Selection.Empty)
-      forcedVar.set(Map.empty)
-      refresh()
+      projectReplaced()
     // A second "still missing" can only mean the folder changed underneath us.
     case Right(resp) => resp.missing.foreach(showMissingModel)
     case Left(e)     => errorVar.set(Some(e.error))

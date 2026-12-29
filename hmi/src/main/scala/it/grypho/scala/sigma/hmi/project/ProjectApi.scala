@@ -129,7 +129,8 @@ final class ProjectApi(initial: SigmaProject, initialPath: Option[Path] = None, 
     initialFolderPath.map(ProjectOrigin.Folder(_))
       .orElse(initialPath.map(ProjectOrigin.Imported(_)))
       .getOrElse(ProjectOrigin.New)
-  private val mutationLock                          = new AnyRef
+  /** Held by whatever changes the project, its origin or the folder's view state together. */
+  private[hmi] val mutationLock                     = new AnyRef
 
   /** Current in-memory project (always validated). */
   def current: SigmaProject = ref.get()

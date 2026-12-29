@@ -587,8 +587,12 @@ object ProjectService:
 
   // ── layout / PID (M21) ──────────────────────────────────────────────────────
 
-  def getLayout()(using ExecutionContext): Future[Either[MutationError, LayoutSidecar]] =
-    req("GET", "/api/layout").flatMap(bodyOrError(_, read[LayoutSidecar](_)))
+  /** The folder's view state; `None` for a project that has no folder yet, which answers 409. */
+  def getLayout()(using ExecutionContext): Future[Either[MutationError, Option[LayoutSidecar]]] =
+    req("GET", "/api/layout").flatMap { resp =>
+      if resp.status == 409 then Future.successful(Right(None))
+      else bodyOrError(resp, t => Some(read[LayoutSidecar](t)))
+    }
 
   def saveLayout(layout: LayoutSidecar)(using ExecutionContext): Future[Either[MutationError, Unit]] =
     req("PUT", "/api/layout", Some(write(layout))).flatMap { resp =>

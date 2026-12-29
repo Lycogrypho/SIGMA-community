@@ -54,7 +54,7 @@ private[hmifrontend] object Toolbar:
   /** Write the layout beside a saved project, then refresh; a layout that was not written is
     * reported after the refresh, which would otherwise clear it (SIGMA F_0155). It was ignored. */
   private def saveLayoutThenRefresh(): Unit =
-    ProjectService.saveLayout(layoutVar.now().copy(folds = foldVar.now())).foreach { r =>
+    ProjectService.saveLayout(currentLayout).foreach { r =>
       refreshThen(() => r match
         case Left(e) => errorVar.set(Some(LayoutNotSaved + e.error))
         case _       => ())
@@ -84,9 +84,7 @@ private[hmifrontend] object Toolbar:
               ProjectService.openFolder(dir).foreach {
                 case Right(r) if r.ok =>
                   errorVar.set(None)
-                  setSelection(Selection.Empty)
-                  forcedVar.set(Map.empty)
-                  refresh()
+                  projectReplaced()
                 // Not an error: the folder is fine, the model is missing, and
                 // that is a question with three answers (M34.1b).
                 case Right(r) => r.missing.foreach(ProjectDialogs.showMissingModel)
@@ -111,10 +109,10 @@ private[hmifrontend] object Toolbar:
                 val text = reader.result.asInstanceOf[String]
                 ProjectService.load(text, fileName).foreach {
                   case Right(h) =>
-                    hierVar.set(Some(h)); errorVar.set(None); forcedVar.set(Map.empty)
+                    hierVar.set(Some(h)); errorVar.set(None)
                     // Pick up the new imported origin, so the banner appears and
                     // Save starts asking for a folder.
-                    refresh()
+                    projectReplaced()
                   case Left(e2) => errorVar.set(Some(e2.error))
                 }
               reader.readAsText(files(0))

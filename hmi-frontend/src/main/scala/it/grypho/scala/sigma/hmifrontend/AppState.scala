@@ -200,15 +200,32 @@ private[hmifrontend] object AppState:
         case Right(ps) => platformsVar.set(ps)
         case Left(_)   => ()
       }
+
+  /** Take the view state of the open project's folder: at start-up, when another project is
+    * opened and after a move (F_0021). Not on every [[refresh]], which dropped what was placed or
+    * folded and not saved yet. */
+  def readLayout(): Unit =
     ProjectService.getLayout().foreach {
-      case Right(l) =>
+      case Right(Some(l)) =>
         layoutVar.set(l)
         foldVar.set(l.folds)
-      // A single-file project has no folder, so `/api/layout` answers 409 and
-      // fold state stays session-only. That is the existing single-file/folder
-      // split surfacing again (SIGMA §5.24), not a failure worth reporting.
-      case Left(_) => ()
+      // A project not saved yet has no folder, so its view state is the session's alone (SIGMA §5.24).
+      case Right(None) => ()
+      case Left(e)     => errorVar.set(Some(e.error))
     }
+
+  /** The view state as it is on screen: what Save writes. */
+  def currentLayout: LayoutSidecar = layoutVar.now().copy(folds = foldVar.now())
+
+  /** Another project is open: created, opened or imported. Nothing of the one before stays: its
+    * overlays and folds were saved into the new one's folder (F_0021). */
+  def projectReplaced(): Unit =
+    setSelection(Selection.Empty)
+    forcedVar.set(Map.empty)
+    layoutVar.set(LayoutSidecar())
+    foldVar.set(Map.empty)
+    refresh()
+    readLayout()
 
   def syncSimState(): Unit =
     SimulationService.status().foreach {
@@ -229,11 +246,22 @@ private[hmifrontend] object AppState:
     * that says what the model just lost. Cleared by the next move. */
   val moveNotesVar: Var[Vector[String]] = Var(Vector.empty)
 
-  /** [[commit]] for a move: same hierarchy update, plus the notes it reported. */
+  /** [[commit]] for a move: same hierarchy update, plus the notes it reported.
+    *
+    * The server carries the moved element's overlays along in the folder's layout (F_0021). So the
+    * layout on screen is saved first, what was placed and not saved included, and read back
+    * after; a move whose layout cannot be saved is not asked for. */
   def commitMove(f: => Future[Either[MutationError, (HierarchyResponse, Vector[String])]]): Unit =
-    f.foreach {
+    val saved =
+      if originVar.now().exists(_.folder.nonEmpty) then ProjectService.saveLayout(currentLayout)
+      else Future.successful(Right(()))
+    saved.flatMap {
+      case Right(_) => f
+      case Left(e)  => Future.successful(Left(e))
+    }.foreach {
       case Right((h, notes)) =>
         hierVar.set(Some(h)); errorVar.set(None); moveNotesVar.set(notes)
+        readLayout()
       case Left(e) =>
         errorVar.set(Some(e.error)); moveNotesVar.set(Vector.empty)
     }

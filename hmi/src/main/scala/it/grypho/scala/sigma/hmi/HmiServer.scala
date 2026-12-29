@@ -88,7 +88,7 @@ final class HmiServer(
   val sim: SimController =
     new SimController(client, () => projectApi.current, simOpcHost, () => api.nodesChanged(), monitoring = opcEndpointUrl)
 
-  private val layoutApi = new LayoutApi(() => projectApi.folderPath)
+  private val layoutApi = new LayoutApi(() => projectApi.folderPath, projectApi.mutationLock)
 
   private val api = new HmiApi(
     client, port,

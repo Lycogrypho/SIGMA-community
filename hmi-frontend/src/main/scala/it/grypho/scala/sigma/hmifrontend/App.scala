@@ -34,6 +34,7 @@ object App:
         container.innerHTML = ""
         renderOnDomContentLoaded(container, appRoot)
         refresh()
+        readLayout()
         syncSimState()
 
   // ── root ────────────────────────────────────────────────────────────────────

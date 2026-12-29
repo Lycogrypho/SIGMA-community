@@ -138,6 +138,29 @@ class LayoutApiSpec extends AnyFunSpec with Matchers:
         LayoutSidecar.decode(get.body()) shouldBe Right(layout)
       }
 
+    // F_0021 — a move reads the file, carries its overlays and writes it: a PUT in between was lost.
+    it("PUT /api/layout waits for a mutation under way"):
+      val dir = tempDir()
+      try
+        ProjectFolder.createNew(dir)
+        val Right((proj, _)) = ProjectFolder.open(dir): @unchecked
+        val server = new HmiServer(proj, Some(ProjectFolder.projectFile(dir)), Some(dir), port = 0)
+        server.start()
+        try
+          val layout = LayoutSidecar(Vector(OverlayObject("a", "cell1", "U-01", "EM-01", 0.1, 0.2)))
+          val req = HttpRequest.newBuilder(URI.create(s"http://127.0.0.1:${server.boundPort}/api/layout"))
+            .PUT(HttpRequest.BodyPublishers.ofString(LayoutSidecar.encode(layout))).build()
+          val sent = server.projectApi.mutationLock.synchronized {
+            val s = http.sendAsync(req, HttpResponse.BodyHandlers.ofString())
+            Thread.sleep(500)
+            LayoutStore.read(dir) shouldBe LayoutSidecar.empty
+            s
+          }
+          sent.join().statusCode() shouldBe 204
+          LayoutStore.read(dir) shouldBe layout
+        finally server.stop()
+      finally deleteRecursively(dir)
+
     it("PUT /api/layout then GET round-trips through the server"):
       withFolderServer { (base, _) =>
         val layout = LayoutSidecar(Vector(
