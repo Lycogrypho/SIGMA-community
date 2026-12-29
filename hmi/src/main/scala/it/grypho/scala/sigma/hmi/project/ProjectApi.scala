@@ -2,7 +2,7 @@ package it.grypho.scala.sigma.hmi.project
 
 import com.sun.net.httpserver.{HttpExchange, HttpHandler}
 import it.grypho.scala.sigma.generators.*
-import it.grypho.scala.sigma.hmi.HttpSupport.{errorJson as errJson, query, readBody, respondJson, respondThrowable}
+import it.grypho.scala.sigma.hmi.HttpSupport.{errorJson as errJson, query, read, readBody, respondJson, respondThrowable}
 import it.grypho.scala.sigma.hmicore.*
 import it.grypho.scala.sigma.persistence.{LibraryEntry, LibraryEntryMeta, LibraryKind, LibraryStore, OpenError, ProjectFolder, SigmaProject}
 // Aliased: `hmicore.*` above brings its own wire-mirror LayoutSidecar, and the
@@ -833,7 +833,7 @@ final class ProjectApi(initial: SigmaProject, initialPath: Option[Path] = None, 
       case ("POST", "/api/project/move/em") =>
         move(exchange) { (p, body) =>
           val r  = read[MoveEmRequest](body)
-          val id = r.fromEm.split('/').last
+          val id = r.fromEm.split('/').lastOption.getOrElse("")   // "/" splits into nothing
           ProjectMutations.moveEm(p, r.fromCell, r.fromUnit, r.fromEm, r.toCell, r.toUnit, r.toParent)
             .map(res => (res, DiskLayout.followEm(_, r.fromCell, r.fromUnit, id, r.toCell, r.toUnit)))
         }
@@ -1298,19 +1298,19 @@ final class ProjectApi(initial: SigmaProject, initialPath: Option[Path] = None, 
   // ── mutation plumbing ──────────────────────────────────────────────────────
 
   /** Parse the request body with `f` under the mutation lock, commit the new
-    * project on `Right`, and answer 200 (project) or 400 (error). */
+    * project on `Right`, and answer 200 (project) or 400 (error).
+    *
+    * What `f` throws is left to the handler (F_0022): a body that does not decode is a 400, anything
+    * else a failure of the server's, logged and answered 500. Either way nothing is committed. */
   private def mutate(exchange: HttpExchange)(
       f: (SigmaProject, String) => Either[String, SigmaProject]
   ): Unit =
     val body = readBody(exchange)
-    val result =
-      try
-        mutationLock.synchronized {
-          f(ref.get(), body) match
-            case Right(p) => ref.set(p); Right(p)
-            case Left(e)  => Left(e)
-        }
-      catch case e: Exception => Left(s"bad request: ${e.getMessage}")
+    val result = mutationLock.synchronized {
+      f(ref.get(), body) match
+        case Right(p) => ref.set(p); Right(p)
+        case Left(e)  => Left(e)
+    }
     result match
       case Right(p)  => respondJson(exchange, 200, SigmaProject.encode(p, 2))
       case Left(err) => respondJson(exchange, 400, errJson(err))
@@ -1329,17 +1329,16 @@ final class ProjectApi(initial: SigmaProject, initialPath: Option[Path] = None, 
       f: (SigmaProject, String) => Either[String, (MoveResult, DiskLayout => DiskLayout)]
   ): Unit =
     val body = readBody(exchange)
-    val result =
-      try
-        mutationLock.synchronized {
-          f(ref.get(), body) match
-            case Right((res, relocate)) =>
-              ref.set(res.project)
-              _origin.folder.foreach(dir => DiskLayoutStore.write(dir, relocate(DiskLayoutStore.read(dir))))
-              Right(res)
-            case Left(e) => Left(e)
-        }
-      catch case e: Exception => Left(s"bad request: ${e.getMessage}")
+    val result = mutationLock.synchronized {
+      f(ref.get(), body) match
+        case Right((res, relocate)) =>
+          // The one that can fail goes first (F_0022): a move whose overlays cannot be written is not
+          // made, so asking again does not move twice.
+          _origin.folder.foreach(dir => DiskLayoutStore.write(dir, relocate(DiskLayoutStore.read(dir))))
+          ref.set(res.project)
+          Right(res)
+        case Left(e) => Left(e)
+    }
     result match
       case Right(res) => respondJson(exchange, 200, write(MoveResultResponse(res.messages)))
       case Left(err)  => respondJson(exchange, 400, errJson(err))

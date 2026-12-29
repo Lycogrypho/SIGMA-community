@@ -69,6 +69,12 @@ class SimApiSpec extends AnyFunSpec with BeforeAndAfterAll:
       assert(status == 400)
       assert(ujson.read(body)("error").str.nonEmpty)
 
+    // F_0022 — a body that cannot be decoded was answered 500 here, as a failure of the server.
+    it("returns 400 with the reason for a body that cannot be decoded"):
+      val (status, body) = send("POST", "/api/sim/inject", """{"tag":"LT-01"}""")
+      assert(status == 400, body)
+      assert(ujson.read(body)("error").str.contains("missing keys"), body)
+
   describe("POST /api/sim/stop without a running simulation"):
 
     it("returns 400"):

@@ -360,7 +360,9 @@ name, to be injected by hand.
 Every mutation goes through `ProjectMutations`, the one mutation layer the REST API and the REPL
 share: a pure function from a project to `Either[String, SigmaProject]`, whose result has passed
 validation. On `Right` the API answers 200 with the new project; on `Left`, 400 with
-`{"error": …}`, and the project in memory is untouched.
+`{"error": …}`, and the project in memory is untouched. A body that does not decode is a 400 too,
+saying what is missing and where. A 500 is a failure of the server's own: it changes nothing
+either, and its detail is in the server's log, not in the answer.
 
 ```scala mdoc
 val fresh = ProjectMutations.newProject()

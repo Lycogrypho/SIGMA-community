@@ -6,7 +6,7 @@ import com.sun.net.httpserver.{HttpExchange, HttpHandler}
 import it.grypho.scala.sigma.core.behavior.{
   Interfaces, NodePaths, RealSignal, Scenario, ScenarioExpectation, ScenarioInjection, ScenarioStart, Tag}
 import it.grypho.scala.sigma.hmi.project.ScenarioCodec
-import it.grypho.scala.sigma.hmi.HttpSupport.{errorJson, readBody, respondJson as respond, respondThrowable}
+import it.grypho.scala.sigma.hmi.HttpSupport.{errorJson, read, readBody, respondJson as respond, respondThrowable}
 import it.grypho.scala.sigma.hmicore.*
 import it.grypho.scala.sigma.opc.{OpcServer, OpcServerConfig}
 import it.grypho.scala.sigma.persistence.SigmaProject

@@ -7,6 +7,7 @@ import upickle.default.*
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import scala.util.Using
+import scala.util.control.NonFatal
 
 /** Shared plumbing for the embedded `com.sun.net.httpserver` handlers
   * ([[HmiApi]], [[it.grypho.scala.sigma.hmi.project.ProjectApi]],
@@ -32,6 +33,20 @@ private[hmi] object HttpSupport:
     * handler's guard, so no handler needs its own case. */
   final class BodyTooLarge(val cap: Int)
       extends RuntimeException(s"request body over the limit of $cap bytes (${cap / (1024 * 1024)} MiB)")
+
+  /** A request body that does not decode, `reason` saying why. Answered 400 by [[respondThrowable]]. */
+  final class BadBody(reason: String) extends RuntimeException(s"bad request: $reason")
+
+  /** Decode a request body, or throw [[BadBody]] (F_0022). Named as upickle's own, which it hides
+    * where it is imported: decoding is the one place an exception means the request is wrong, and a
+    * decoder throws whatever type it likes, so no `catch` further out can tell the two apart.
+    *
+    * upickle reports where in the document it stopped and keeps the reason as the cause; both are told. */
+  def read[T: Reader](body: String): T =
+    try upickle.default.read[T](body)
+    catch
+      case NonFatal(e) =>
+        throw BadBody(Option(e.getCause).fold(e.getMessage)(c => s"${c.getMessage} (at ${e.getMessage})"))
 
   /** Read the full request body as a UTF-8 string, at most [[MaxTextBody]] bytes. */
   def readBody(exchange: HttpExchange): String =
@@ -68,12 +83,13 @@ private[hmi] object HttpSupport:
     * failure (e.g. the client has already disconnected) so the handler's own
     * `catch` never throws.
     *
-    * SIGMA F_0188 — only [[BodyTooLarge]], the client's own mistake, is answered with its message (the
-    * limit). Any other exception's message can carry an absolute path or a project's content, so
+    * SIGMA F_0188 — only the client's own mistakes, [[BodyTooLarge]] and [[BadBody]], are answered
+    * with their message. Any other exception's message can carry an absolute path or a project's content, so
     * the client gets [[InternalErrorMessage]] and the log the request, the exception and its trace. */
   def respondThrowable(exchange: HttpExchange, status: Int, t: Throwable): Unit =
     val (code, message) = t match
       case b: BodyTooLarge => (413, b.getMessage)
+      case b: BadBody      => (400, b.getMessage)
       case _ =>
         System.err.println(s"[sigma-hmi] ${exchange.getRequestMethod} ${exchange.getRequestURI} " +
           s"failed: ${t.getClass.getName}: ${t.getMessage}")
