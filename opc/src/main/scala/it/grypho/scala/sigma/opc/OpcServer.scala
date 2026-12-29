@@ -2,6 +2,7 @@ package it.grypho.scala.sigma.opc
 
 import org.eclipse.milo.opcua.sdk.server.{EndpointConfig, OpcUaServer, OpcUaServerConfig}
 import org.eclipse.milo.opcua.sdk.server.identity.{AnonymousIdentityValidator, CompositeValidator, IdentityValidator, UsernameIdentityValidator, X509IdentityValidator}
+import org.eclipse.milo.opcua.stack.core.UaException
 import org.eclipse.milo.opcua.stack.core.security.{CertificateManager, CertificateStore, DefaultCertificateGroup, DefaultCertificateManager, DefaultServerCertificateValidator, FileBasedTrustListManager, MemoryCertificateStore, SecurityPolicy}
 import org.eclipse.milo.opcua.stack.core.transport.TransportProfile
 import org.eclipse.milo.opcua.stack.core.types.builtin.{LocalizedText, NodeId}
@@ -21,6 +22,7 @@ import java.util.concurrent.TimeUnit
 import org.eclipse.milo.opcua.sdk.server.ManagedNamespaceWithLifecycle
 import scala.util.control.NonFatal
 import scala.jdk.CollectionConverters.*
+import scala.jdk.OptionConverters.*
 
 /** Thin lifecycle wrapper around an Eclipse Milo OPC UA server.
   *
@@ -78,6 +80,8 @@ final class OpcServer private[opc] (
   /** Where a client on this machine connects: the bind address, loopback for a wildcard. */
   def endpointUrl: String = config.endpointUrl(boundPort)
 
+  /** Start serving. Throws `java.net.BindException`, with the system's reason, when the address or
+    * the port cannot be bound (F_0027). */
   def start(): Unit =
     if _server.isDefined then throw new IllegalStateException("OpcServer already running")
 
@@ -127,7 +131,7 @@ final class OpcServer private[opc] (
         // parts; shutting it down releases them before the failure is reported.
         try server.shutdown().get(10, TimeUnit.SECONDS)
         catch case NonFatal(_) => ()
-        throw e
+        throw unbound(e).getOrElse(e)
     _server = Some(server)
     _trustList = setup.trustList
 
@@ -273,14 +277,26 @@ final class OpcServer private[opc] (
     * the platform's default `SO_REUSEADDR`, as the next `start` binds. On Linux that is
     * on: a live listener still refuses the bind, and a closed connection in TIME_WAIT
     * does not (F_0044). On Windows it is off, where on could share a live port. */
-  private def portIsFree: Boolean =
+  private def portIsFree: Boolean = bindRefusal.isEmpty
+
+  /** The system's answer to binding [[boundPort]] right now, when it is a refusal. */
+  private def bindRefusal: Option[java.io.IOException] =
     try
       val probe = new java.net.ServerSocket()
       try
         probe.bind(new java.net.InetSocketAddress(config.host, boundPort))
-        true
+        None
       finally probe.close()
-    catch case _: java.io.IOException => false
+    catch case e: java.io.IOException => Some(e)
+
+  /** Why no endpoint was bound, when that is what `failure` says (F_0027): Milo logs the system's
+    * refusal and reports only `Bad_ConfigurationError`, "No endpoints bound", so the port is asked
+    * again. */
+  private def unbound(failure: Exception): Option[java.io.IOException] =
+    val status = UaException.extractStatusCode(failure).toScala.map(_.getValue)
+    if status.contains(OpcServer.ConfigurationError) then
+      bindRefusal.map { e => e.addSuppressed(failure); e }
+    else None
 
   @annotation.tailrec
   private def awaitPortRelease(deadlineNanos: Long): Unit =
@@ -292,6 +308,10 @@ object OpcServer:
   /** Upper bound on the post-shutdown wait for the listening socket to be released. */
   val PortReleaseTimeoutMs: Long = 3000L
   private val PortReleasePollMs: Long = 20L
+
+  /** `Bad_ConfigurationError`, by its fixed OPC UA value: Milo's `StatusCodes` inherits it from a
+    * package-private class Scala cannot reach. */
+  private val ConfigurationError: Long = 0x80890000L
 
   /** Milo 1.0 extracts the network layer behind a pluggable transport: the server asks the
     * factory for a transport per endpoint profile — we serve only opc.tcp, so every profile

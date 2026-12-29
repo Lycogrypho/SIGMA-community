@@ -50,11 +50,15 @@ final case class BrowsedNode(nodeId: NodeId, browseName: String, nodeClass: Node
 final class OpcClient(val endpointUrl: String, val security: OpcSecurity,
                       val discoverySeconds: Long = OpcClient.DiscoverySeconds):
 
-  private var _client: Option[OpcUaClient] = None
+  @volatile private var _client: Option[OpcUaClient] = None
   private var _trustList: Option[FileBasedTrustListManager] = None
 
   private def client: OpcUaClient =
     _client.getOrElse(throw IllegalStateException("OpcClient not connected — call connect() first"))
+
+  /** True from a [[connect]] that succeeded to the next [[disconnect]]. A session the server dropped
+    * meanwhile still counts: Milo reopens it by itself (F_0027). */
+  def isConnected: Boolean = _client.isDefined
 
   /** Discover the server's endpoints, pick the one [[security]] asks for, and open a session.
     *

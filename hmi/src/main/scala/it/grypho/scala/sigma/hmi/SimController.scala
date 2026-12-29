@@ -85,12 +85,11 @@ final class SimController(
         // from are the same project, whatever is edited meanwhile.
         val raw  = currentProject()
         val proj = raw.flattenAll.getOrElse(raw)
-        for
-          run  <- CellRun.of(proj.cells, cellId, proj.modes, proj.wiring, phases)
-        yield
-          val server = new OpcServer(SimController.configFor(client.endpointUrl, opcHost))
-          server.start()
+        CellRun.of(proj.cells, cellId, proj.modes, proj.wiring, phases).flatMap { run =>
+          val config = SimController.configFor(client.endpointUrl, opcHost)
+          val server = new OpcServer(config)
           try
+            server.start()
             // SIGMA F_0046/SIGMA F_0047 — every unit of the run is bound; other cells' units are not.
             server.loadProject(proj, run, run.units.map((u, _) => cellId -> u).toSet)
             client.connect()
@@ -101,12 +100,19 @@ final class SimController(
             startedFrom = Some(SimController.Started(raw, proj, cellId, run.units.map((u, vs) => u -> vs.phase.name).toMap))
             injections  = Vector.empty
             nodesChanged()
+            Right(())
           catch
             case e: Exception =>
               try run.stopTicking()   catch case _: Exception => ()
               try server.stop()       catch case _: Exception => ()
               try client.disconnect() catch case _: Exception => ()
-              throw e
+              // F_0027 — a port already taken is the user's to free, not a failure in here.
+              SimController.bindFailure(e) match
+                case Some(why) =>
+                  Left(s"the simulation's OPC UA server cannot listen on ${config.host}:${config.port} ($why): " +
+                    "stop whatever else uses that port, such as another simulation, and start again")
+                case None => throw e
+        }
     }
 
   def stop(): Either[String, Unit] =
@@ -373,6 +379,11 @@ object SimController:
         if wasTicking then old.startTicking()
         nodesChanged()
         Left(s"reload failed: ${e.getMessage}")
+
+  /** The system's reason when `e` comes of an address or port that could not be bound (F_0027). */
+  private[hmi] def bindFailure(e: Throwable): Option[String] =
+    Iterator.iterate(Option(e))(_.flatMap(t => Option(t.getCause))).takeWhile(_.isDefined).take(20).flatten
+      .collectFirst { case b: java.net.BindException => b.getMessage }
 
   /** What a run was started from (SIGMA F_0120): the project as edited, to tell when it changed;
     * the flattened project the run and its server's nodes were built from, which the panel

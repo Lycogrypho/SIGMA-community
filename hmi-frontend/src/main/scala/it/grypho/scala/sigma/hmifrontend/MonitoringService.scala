@@ -31,21 +31,25 @@ object MonitoringService:
   val connected: Var[Boolean] = Var(false)
 
   /** What the operator is told when the browser closes the stream for good: refused (a 401 on
-    * a guarded HMI) or never opened. A dropped stream that the browser is retrying is not this. */
-  val StreamLost: String = "Live values stopped: the server refused or closed the event stream. Press Monitor to try again."
+    * a guarded HMI), never opened, or ended with nothing running (a 204, F_0027). A dropped stream that the browser is retrying is not this. */
+  val StreamLost: String = "Live values stopped: the server refused the event stream or has nothing to show. Start a simulation, or press Monitor to try again."
 
-  /** The SIGMA namespace index, learned from the first frame seen.  Needed to
+  /** The SIGMA namespace index, learned from the first frame of each stream.  Needed to
     * address WRITE_ONLY command nodes that never appear in the stream. */
   val nsIndex: Var[Option[Int]] = Var(None)
 
   private var source: Option[dom.EventSource] = None
 
+  /** Whether this stream has given [[nsIndex]]: another server's may be another (F_0027). */
+  private var nsLearnt: Boolean = false
+
   /** Open the SSE stream.  Idempotent — a second call while connected is a no-op. */
   def connect(): Unit =
     if source.isEmpty then
+      nsLearnt = false
       val es = new dom.EventSource("/api/events")
       es.onmessage = (e: dom.MessageEvent) => onFrame(e.data.asInstanceOf[String])
-      es.onopen = (_: dom.Event) => connected.set(true)
+      es.onopen = (_: dom.Event) => { nsLearnt = false; connected.set(true) }
       // SIGMA F_0155 — while the browser retries (CONNECTING) the source is kept; once it has given up
       // (CLOSED: a refusal such as a 401) the source is dropped and the operator told, so the
       // next connect() opens a new one rather than doing nothing.
@@ -153,7 +157,7 @@ object MonitoringService:
     try
       val obj    = js.JSON.parse(data)
       val nodeId = obj.nodeId.asInstanceOf[String]
-      if nsIndex.now().isEmpty then parseNs(nodeId).foreach(n => nsIndex.set(Some(n)))
+      if !nsLearnt then parseNs(nodeId).foreach { n => nsIndex.set(Some(n)); nsLearnt = true }
       toDouble(obj.value) match
         case Some(d) => values.update(_ + (nodeId -> d))
         case None    => ()

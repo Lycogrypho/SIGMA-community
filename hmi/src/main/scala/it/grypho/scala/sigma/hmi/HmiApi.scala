@@ -255,9 +255,13 @@ final class HmiApi(
     streams.forEach(_.end())
 
   private def eventsHandler = handle { exchange =>
+    // F_0027 — nothing to stream before a run or an external endpoint is connected. 204 is the one
+    // answer that tells an EventSource not to come back: a stream opened and closed at once was
+    // opened again every three seconds, for as long as the page stayed open.
+    if !client.isConnected then exchange.sendResponseHeaders(204, -1)
     // SIGMA F_0146 — each stream holds a thread and an OPC subscription for its life: beyond the cap,
     // refuse before the headers rather than let N stalled clients hold N of each.
-    if !streamPermits.tryAcquire() then
+    else if !streamPermits.tryAcquire() then
       HttpSupport.respondJson(exchange, 503,
         HttpSupport.errorJson(s"too many open event streams (at most $maxStreams); close one and retry"))
     else
@@ -289,15 +293,24 @@ final class HmiApi(
         stream.push(HmiApi.toSseEvent(nodeId, dv))
       })
       Iterator.continually(stream.next(30000L)).takeWhile(_.isDefined).flatten.foreach { payload =>
-        out.write(payload.getBytes(StandardCharsets.UTF_8))
-        out.flush()
+        stream.write {
+          out.write(payload.getBytes(StandardCharsets.UTF_8))
+          out.flush()
+        }
       }
-    catch case _: Exception => ()
+    catch
+      case _: java.io.IOException  => ()   // the client is gone, or the stream ended while it was not reading
+      case _: InterruptedException => ()   // the server is stopping
+      // F_0027 — a browse or a subscription that failed ended the stream without a word. One whose
+      // nodes went away meanwhile (a run stopped or reloaded) has been ended, and is no failure.
+      case NonFatal(e) => if !stream.isEnded then HttpSupport.logFailure(exchange, e)
     finally
       stream.end()
       streams.remove(stream)
       subs.foreach(_.cancel())
-      out.close()
+      // Closing writes the last chunk, which fails when the client is gone; the connection is then
+      // released here, as the server would go on counting it.
+      try out.close() catch case _: java.io.IOException => exchange.close()
 
   private def writeHandler = handle { exchange =>
     if exchange.getRequestMethod != "POST" then
@@ -316,6 +329,9 @@ final class HmiApi(
         yield (nodeId, rawValue)
 
       request match
+        // F_0027 — it was a 500: nothing is wrong with the server, there is no run to write to.
+        case Right(_) if !client.isConnected =>
+          HttpSupport.respondJson(exchange, 409, HttpSupport.errorJson(HmiApi.NoConnection))
         case Right((nodeId, raw)) =>
           // M42.18 — the PackTags nodes are Int32 and Boolean as the registry says,
           // and Milo refuses a Float written to either. One DataType read per
@@ -519,6 +535,9 @@ object HmiApi:
   /** What a stream sends when it has had nothing to send for a while, so a proxy keeps it open. */
   private[hmi] val Keepalive: String = ": keepalive\n\n"
 
+  /** What a write is answered while nothing is connected (F_0027). */
+  private[hmi] val NoConnection: String = "no live connection: start a simulation first"
+
   /** One open `/api/events` stream's unsent frames (SIGMA F_0146).
     *
     * Bounded: a frame that does not fit ends the stream, rather than queueing without limit
@@ -528,16 +547,36 @@ object HmiApi:
   private[hmi] final class EventStream(capacity: Int):
     private val queue = new LinkedBlockingQueue[String](capacity)
     private val ended = new AtomicBoolean(false)
+    private var writer: Option[Thread] = None   // the thread inside `write`; read and set under this lock
+
+    /** Run `send`, which writes one frame to the client, unless the stream has ended (F_0027).
+      *
+      * A client that stopped reading blocks it once the connection's buffers are full, for as long
+      * as it likes. [[end]] then interrupts it, which closes the connection's channel and makes
+      * `send` fail; the interrupt does not outlive this call. */
+    def write(send: => Unit): Unit =
+      val open = synchronized {
+        if !isEnded then writer = Some(Thread.currentThread())
+        writer.isDefined
+      }
+      if open then
+        try send
+        finally synchronized {
+          writer = None
+          if isEnded then { val _ = Thread.interrupted() }
+        }
 
     /** Queue `frame`; a frame that does not fit ends the stream. */
     def push(frame: String): Unit =
       if !isEnded && !queue.offer(frame) then end()
 
-    /** End the stream: what is queued is dropped, and the writer stops at its next frame. */
+    /** End the stream: what is queued is dropped, and the writer stops at its next frame, or at
+      * once when it is blocked in [[write]]. */
     def end(): Unit =
       if ended.compareAndSet(false, true) then
         queue.clear()
         val _ = queue.offer(EndOfStream)
+        synchronized(writer.foreach(_.interrupt()))
 
     def isEnded: Boolean = ended.get // get-ok: AtomicBoolean.get, not Option.get
 

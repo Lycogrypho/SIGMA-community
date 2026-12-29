@@ -118,6 +118,15 @@ class OpcServerSpec extends AnyFunSpec with Matchers:
       finally
         try client.disconnect() catch case _: Exception => ()
 
+    // F_0027: Milo logs the system's reason and throws "No endpoints bound".
+    it("says why it cannot start when another program holds its port, and starts once it is free"):
+      val taken  = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))
+      val server = new OpcServer(OpcServerConfig(port = taken.getLocalPort, serverName = "sigma-taken"))
+      try a[java.net.BindException] should be thrownBy server.start()
+      finally taken.close()
+      try noException should be thrownBy server.start()
+      finally server.stop()
+
     it("releases the port by the time stop returns"):
       val server = new OpcServer(OpcServerConfig(port = 0, serverName = "sigma-release"))
       server.start()

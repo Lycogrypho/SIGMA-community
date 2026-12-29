@@ -904,7 +904,7 @@
 "List"
 "List.last"
 "ListBuffer"
-"Live values stopped: the server refused or closed the event stream. Press Monitor to try again."
+"Live values stopped: the server refused the event stream or has nothing to show. Start a simulation, or press Monitor to try again."
 "Live"
 "Ljava.lang.Object;"
 "Load an edited generated phase file (.st, .scl or .l5x) to see what it would change before applying it."

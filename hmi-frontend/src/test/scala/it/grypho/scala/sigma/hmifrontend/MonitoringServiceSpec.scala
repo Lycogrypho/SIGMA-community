@@ -122,6 +122,25 @@ class MonitoringServiceSpec extends AnyFunSpec with Matchers with BeforeAndAfter
       EventSourceStub.emit(EventSourceStub.frame("ns=9;s=other/tag", "1.0"))
       MonitoringService.nsIndex.now() shouldBe Some(2)
 
+    // F_0027 — learnt once for the page's life, it sent every write to the first server's index.
+    it("learns it again from a new stream, and keeps the old one until then"):
+      MonitoringService.connect()
+      EventSourceStub.emit(EventSourceStub.frame(node, "1.0"))
+      MonitoringService.disconnect()
+      MonitoringService.nsIndex.now() shouldBe Some(2)
+      MonitoringService.connect()
+      EventSourceStub.emit(EventSourceStub.frame("ns=3;s=cell1/U-01/EM-01/LT_01", "1.0"))
+      MonitoringService.nsIndex.now() shouldBe Some(3)
+
+    it("learns it again when the browser reopens the stream itself"):
+      MonitoringService.connect()
+      EventSourceStub.open()
+      EventSourceStub.emit(EventSourceStub.frame(node, "1.0"))
+      EventSourceStub.error(readyState = 0)
+      EventSourceStub.open()
+      EventSourceStub.emit(EventSourceStub.frame("ns=3;s=cell1/U-01/EM-01/LT_01", "1.0"))
+      MonitoringService.nsIndex.now() shouldBe Some(3)
+
   describe("MonitoringService.valueFor"):
 
     it("matches on the s= identifier, ignoring the namespace index"):

@@ -327,11 +327,13 @@ with a preview of what it would change.
 **Watching values.** `/api/events` is a server-sent event stream of every readable node in
 SIGMA's namespace, through one OPC UA subscription. Starting, stopping or reloading a
 simulation, a reload that fails included, ends every open stream; the browser reconnects and
-subscribes to the nodes the run has now. At most 16 streams are open at once, each holding a thread and a subscription; another
+subscribes to the nodes the run has now. With nothing connected, no simulation running and no
+external endpoint, it answers 204: the browser stops asking, and the page says that live values
+stopped. A page opened while a simulation runs starts watching it by itself. At most 16 streams are open at once, each holding a thread and a subscription; another
 answers 503. A stream holds at most 4096 unsent frames: a client that stops reading (a suspended
-laptop, a stuck proxy) has its stream ended rather than the server's memory filled, and
-reconnects when it reads again. `POST /api/write` with
-`nodeId=ns=<n>;s=<path>&value=<v>` writes one node, the value coerced to the node's type. The
+laptop, a stuck proxy) has its stream ended and its connection closed rather than the server's
+memory filled and a thread held, and reconnects when it reads again. `POST /api/write` with
+`nodeId=ns=<n>;s=<path>&value=<v>` writes one node, the value coerced to the node's type; with nothing connected it answers 409. The
 browser treats any answer but success as a refusal and shows its reason: a refused parameter
 keeps what was typed, a refused force is not marked, and a PackML command or mode whose first
 write is refused does not send its change request.
@@ -345,7 +347,8 @@ would read and write that endpoint, not the simulation (SIGMA F_0134).
 `POST /api/sim/start` with a cell and a starting phase per unit builds a run of every phased
 unit of the cell, starts an OPC UA server on the HMI's simulation endpoint
 (`opc.tcp://127.0.0.1:4840/sigma`, the host `--opc-host` when given) bound to those units, connects the HMI to it, and starts the
-clock. Only one run exists at a time.
+clock. Only one run exists at a time. When that endpoint's port is taken, the start answers 400,
+naming the address and the system's reason.
 
 | Route | Does |
 |---|---|

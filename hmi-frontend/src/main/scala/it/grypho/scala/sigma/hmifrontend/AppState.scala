@@ -227,9 +227,13 @@ private[hmifrontend] object AppState:
     refresh()
     readLayout()
 
+  /** Take up a run the server already has, at start-up: after a reload of the page the values stayed
+    * "—" while the run went on, until Monitor was pressed (F_0027). */
   def syncSimState(): Unit =
     SimulationService.status().foreach {
-      case Right(st) => simRunningVar.set(st.running)
+      case Right(st) =>
+        simRunningVar.set(st.running)
+        if st.running then MonitoringService.connect()
       case Left(_)   => ()
     }
 
