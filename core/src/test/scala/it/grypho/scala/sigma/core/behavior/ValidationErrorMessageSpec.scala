@@ -46,6 +46,8 @@ class ValidationErrorMessageSpec extends AnyFunSpec with Matchers:
     UnknownCmConfigField("LOC-15", "FIELD-A")             -> List("LOC-15", "FIELD-A"),
     // SIGMA F_0010 — the field, and for a reference what it names and why that fails.
     MissingCmConfigText("LOC-50", "FIELD-50")             -> List("LOC-50", "FIELD-50"),
+    InvalidCmConfigValue("LOC-52", "FIELD-52", 52.5, "REASON-52")
+                                                          -> List("LOC-52", "FIELD-52", "52.5", "REASON-52"),
     InvalidCmConfigRef("LOC-51", "FIELD-51", "VALUE-51", "REASON-51")
                                                           -> List("LOC-51", "FIELD-51", "VALUE-51", "REASON-51"),
     InvalidEmId("LOC-16", "BAD/ID-A")                     -> List("LOC-16", "BAD/ID-A"),

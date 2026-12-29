@@ -64,8 +64,8 @@ IF rec.Val_Input AND Tick_1s THEN
 END_IF;
 rec.Val_Eff := DINT_TO_REAL(rec.Val_Seconds) / 3600.0;
 
-(* §10 Maintenance — compared in seconds, so no integer division rounds it early *)
-rec.Status_MaintDue := (rec.Config_MaintInterval > 0) AND (rec.Val_Seconds >= rec.Config_MaintInterval * 3600);
+(* §10 Maintenance — whole hours run: the division truncates, so never early, and no product overflows *)
+rec.Status_MaintDue := (rec.Config_MaintInterval > 0) AND (rec.Val_Seconds / 3600 >= rec.Config_MaintInterval);
 IF rec.Status_MaintDue AND rec.Config_AlmOn THEN
     IF NOT rec.Fault_AlmMaint THEN
         rec.Fault_AlmNotAckd := TRUE;

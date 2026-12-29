@@ -5,6 +5,20 @@ enum CmFieldType:
   /** `DInt` is a count (SIGMA F_0010): Logix has no unsigned type, and a `DINT` of seconds lasts 68 years. */
   case Real, Bool, UInt, Int, DInt
 
+  /** Why a field of this type cannot hold `value`, if it cannot (F_0028): the generated literal would
+    * not compile, or would be another number. A `Bool` holds any, as every backend reads nonzero as
+    * `TRUE`. A value that is no number is `FiniteNumbers`' to report. */
+  def refusal(value: Double): Option[String] =
+    def whole(plc: String, min: Long, max: Long) =
+      Option.when(!value.isWhole || value < min || value > max)(s"$plc holds a whole number from $min to $max")
+    if value.isNaN || value.isInfinite then None
+    else this match
+      case Bool => None
+      case Real => Option.when(value.abs > Float.MaxValue)(s"a REAL holds at most ${Float.MaxValue}")
+      case UInt => whole("a UINT", 0, 65535)
+      case Int  => whole("an INT", Short.MinValue, Short.MaxValue)
+      case DInt => whole("a DINT", scala.Int.MinValue, scala.Int.MaxValue)
+
 /** Descriptor of a single Config_* field in a primitive CM UDT. */
 final case class CmFieldDef(name: String, plcType: CmFieldType, default: Double)
 

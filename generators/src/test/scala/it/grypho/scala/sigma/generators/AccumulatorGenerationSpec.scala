@@ -55,6 +55,12 @@ class AccumulatorGenerationSpec extends AnyFunSpec with Matchers:
       library should include("rec.Val_Eff := LREAL_TO_REAL(rec.Val_Total);")
       library should include("rec.Val_Total >= REAL_TO_LREAL(rec.Config_Preset)")
 
+    // F_0028 - a DINT product: above 596 523 h it overflowed, and maintenance fell due at once.
+    it("compares the maintenance interval without multiplying it"):
+      val library = at(files, "cm_runhour_library.st")
+      library should include("(rec.Val_Seconds / 3600 >= rec.Config_MaintInterval)")
+      library should not include "rec.Config_MaintInterval *"
+
     it("holds the meter reset in the state that commands it"):
       at(files, "em_U_01_EM_01.st") should include("RH_01.Commands_Reset := TRUE;")
 

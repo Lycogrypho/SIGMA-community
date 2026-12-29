@@ -68,7 +68,7 @@ One tag each; outputs and inputs carry an optional interlock, accumulators name 
 | `totalizer(tag, desc, source)` | `Totalizer` | `source`: an `AI` of the same unit (`Config_SourceTag`) | no channel, no address |
 | `counter(tag, desc, source)` | `Counter` | `source`: a `DI` or `DO` of the same unit (`Config_SourceTag`) | no channel, no address |
 | `advancedController(tag, desc, config)` | `AC` | `config`: an `AcConfig` — identity, kind, ACA, `ts`, inputs (AIs), CVs, outputs (AOs), parameters | at most 5 of each |
-| `PrimitiveCM(cmType, tag, desc, interlock, configParams, configText)` | any | `configParams` and `configText` default empty | the only way to set `Config_*` values in the DSL |
+| `PrimitiveCM(cmType, tag, desc, interlock, configParams, configText)` | any | `configParams` and `configText` default empty | the only way to set `Config_*` values in the DSL; a value its field's PLC type cannot hold, a fraction for an integer included, fails validation |
 | `command(cm(tag), "reset")` | resets an accumulator | — | the one command an accumulator takes |
 
 ### Composite control modules

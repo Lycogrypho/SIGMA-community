@@ -1089,6 +1089,8 @@ enum ValidationError:
   case UnknownTimer(location: String, timerRef: String)
   /** A [[PrimitiveCM.configParams]] entry names a field not in [[CmFieldRegistry]] for that CM type. */
   case UnknownCmConfigField(location: String, fieldName: String)
+  /** A [[PrimitiveCM.configParams]] value its field's PLC type cannot hold (F_0028). */
+  case InvalidCmConfigValue(location: String, fieldName: String, value: Double, reason: String)
   /** A required text configuration field of a [[PrimitiveCM]] is unset (SIGMA F_0010). */
   case MissingCmConfigText(location: String, fieldName: String)
   /** A text configuration field names a state or a module that is not there, or a module of a
@@ -1245,6 +1247,7 @@ enum ValidationError:
       s"unit mode '$mode': guard on '$cmd' names condition '$cond', which unit '$unit' does not have"
     case UnknownTimer(loc, ref)                   => s"$loc: unknown timer '$ref'"
     case UnknownCmConfigField(loc, field)         => s"$loc: unknown config field '$field'"
+    case InvalidCmConfigValue(loc, field, v, why) => s"$loc: config field '$field' is $v, and $why"
     case MissingCmConfigText(loc, field)          => s"$loc: config field '$field' must be set"
     case InvalidCmConfigRef(loc, field, v, why)   => s"$loc: config field '$field' names '$v', $why"
     case InvalidEmId(loc, id)                     => s"$loc: EM id '$id' must not contain '/'"
@@ -1565,9 +1568,12 @@ object Validate:
     val configParamErrors =
       tree.flatMap: (path, em) =>
         em.controlModules.collect { case cm: PrimitiveCM => cm }.flatMap: cm =>
-          val validNames = CmFieldRegistry.fieldNames(cm.cmType)
-          cm.configParams.keys.filterNot(validNames).map: badField =>
-            ValidationError.UnknownCmConfigField(s"$path/${cm.tag.value}", badField)
+          val loc   = s"$path/${cm.tag.value}"
+          val types = CmFieldRegistry.fields.getOrElse(cm.cmType, Vector.empty).map(f => f.name -> f.plcType).toMap
+          cm.configParams.toVector.sortBy(_._1).flatMap: (field, value) =>
+            types.get(field) match
+              case None    => Some(ValidationError.UnknownCmConfigField(loc, field))
+              case Some(t) => t.refusal(value).map(ValidationError.InvalidCmConfigValue(loc, field, value, _))
 
     // SIGMA F_0010 — a text field is known, set when required, and names what it says it names.
     val moduleTypes = tree.flatMap((_, em) => em.controlModules.collect { case cm: PrimitiveCM => cm.tag.value -> cm.cmType }).toMap

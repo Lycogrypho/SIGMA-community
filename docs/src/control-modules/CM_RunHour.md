@@ -76,7 +76,7 @@ The alarm goes when its cause does — a reset after the service — so there is
 | `Config_Desc` | `STRING` | project | — | SIGMA `description` |
 | `Config_ChannelAddr` | `STRING` | project | `''` | none: an internal module has no channel |
 | `Config_Unit` | `STRING` | project | `'h'` | |
-| `Config_MaintInterval` | `DINT` | HMI | `0` | hours between services; `0` = no alarm |
+| `Config_MaintInterval` | `DINT` | HMI | `0` | hours between services, a whole number; `0` = no alarm |
 | `Config_AlmOn` | `BOOL` | HMI | `TRUE` | maintenance alarm enabled |
 | `Config_AlmClass` | `INT` | HMI | `1` | |
 | `Status_MaintDue` | `BOOL` | FB | `FALSE` | the interval is reached |
@@ -105,13 +105,14 @@ AckEdge := rec.Commands_AlmAck AND NOT rec.Prev_AlmAck;
 IF rec.Commands_Reset THEN rec.Val_Seconds := 0; rec.Commands_Reset := FALSE; END_IF;
 IF rec.Val_Input AND Tick_1s THEN rec.Val_Seconds := rec.Val_Seconds + 1; END_IF;
 rec.Val_Eff := DINT_TO_REAL(rec.Val_Seconds) / 3600.0;
-rec.Status_MaintDue := (rec.Config_MaintInterval > 0) AND (rec.Val_Seconds >= rec.Config_MaintInterval * 3600);
+rec.Status_MaintDue := (rec.Config_MaintInterval > 0) AND (rec.Val_Seconds / 3600 >= rec.Config_MaintInterval);
 (* the alarm latches Fault_AlmNotAckd on its rising edge; AckEdge clears it *)
 rec.Prev_AlmAck := rec.Commands_AlmAck;
 ```
 
-The maintenance check compares seconds, so no integer division rounds it early (Logix rounds an
-integer quotient).
+The maintenance check compares whole hours run. IEC 61131-3 integer division truncates, so the
+alarm is never early; and no interval overflows, as `Config_MaintInterval * 3600` would above
+596 523 h. On a platform that rounds an integer quotient (Logix), subtract the remainder first.
 
 ## 11. Generated wiring and placement
 
