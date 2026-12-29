@@ -17,19 +17,21 @@ to build from source. Nothing else: the browser HMI is embedded in the command-l
 | Artifact | Contains | Choose it to |
 |---|---|---|
 | `sigma-dsl` | the DSL, and through it `sigma-core` and `sigma-persistence` | author and validate projects in Scala, read and write project files |
-| `sigma-generators` | every PLC and SCADA backend | generate code from a project |
+| `sigma-generators-iec` | IEC 61131-3 Structured Text and its OPC tag list | generate code from a project |
+| `sigma-generators-docs` | the Markdown specification and the Scala export | document a project |
 | `sigma-runtime` | the simulation | run phases and scenarios in-process |
-| `sigma-opc`, `sigma-hmi` | the OPC UA server, the HMI server and clients | serve a simulation, or drive a soft PLC |
+| `sigma-opc`, `sigma-hmi` | the OPC UA server, the HMI server | serve a simulation or the browser HMI |
+| `sigma-comm` | the OPC UA and Modbus TCP clients | talk to a controller |
 | the `sigma` JAR | all of the above, with the command line and the browser HMI | use SIGMA without writing Scala |
 
-All are AGPL-3.0 except `sigma-generators` and the `sigma` JAR, which include the commercial
-vendor backends; see [Architecture](architecture.md) for each artifact's licence. No release is published yet: `sbt publishLocal`
+All are AGPL-3.0 except `sigma-comm`, which is GPL-3.0; see [Architecture](architecture.md) for
+every artifact and its licence. No release is published yet: `sbt publishLocal`
 in a checkout puts version `@VERSION@` in the local Ivy repository, and the
 [developer guide](developer.md) says how to resolve it.
 
 ```scala
-libraryDependencies += "it.grypho.scala.sigma" %% "sigma-dsl"        % "@VERSION@"
-libraryDependencies += "it.grypho.scala.sigma" %% "sigma-generators" % "@VERSION@"
+libraryDependencies += "it.grypho.scala.sigma" %% "sigma-dsl"            % "@VERSION@"
+libraryDependencies += "it.grypho.scala.sigma" %% "sigma-generators-iec" % "@VERSION@"
 ```
 
 ## Imports

@@ -144,9 +144,9 @@ As a library, after `sbt publishLocal` (which prints the version it publishes):
 
 ```scala
 // Authoring, validating and storing projects: the open part, no OPC UA stack.
-libraryDependencies += "it.grypho.scala.sigma" %% "sigma-dsl"        % "<version>"
+libraryDependencies += "it.grypho.scala.sigma" %% "sigma-dsl"            % "<version>"
 // Generating code; add sigma-runtime to simulate, sigma-hmi to serve, sigma-comm to drive a PLC.
-libraryDependencies += "it.grypho.scala.sigma" %% "sigma-generators" % "<version>"
+libraryDependencies += "it.grypho.scala.sigma" %% "sigma-generators-iec" % "<version>"
 ```
 
 `sigma-dsl` brings `sigma-core` and `sigma-persistence` with it. Resolving from the local
@@ -247,11 +247,11 @@ Candidates, not commitments, roughly by value for the effort:
 
 ## Licence
 
-SIGMA is licensed in three parts; [LICENSE](LICENSE) says which module is which.
+SIGMA is licensed in two parts; [LICENSE](LICENSE) says which module is which.
 
 - **The open modules** (`sigma-core`, `sigma-dsl`, `sigma-persistence`, `sigma-runtime`,
   `sigma-opc`, `sigma-hmi-core`, `sigma-hmi`, the command line, the open generators
-  `sigma-generators-api`, `-iec` and `-docs`, and `sigma-testkit`) — GNU Affero General Public
+  `sigma-generators-api`, `-iec` and `-docs`, `sigma-testkit` and `sigma-examples`) — GNU Affero General Public
   License, version 3 only:
 
   ```

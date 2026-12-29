@@ -100,8 +100,8 @@ The long form is [Features](features.md).
 
 ## Licence
 
-SIGMA is licensed in two parts. The model, the DSL, persistence and the HMI's wire types
-(`sigma-core`, `sigma-dsl`, `sigma-persistence`, `sigma-hmi-core`) are under the GNU Lesser
-General Public License, version 3. Generation, simulation, the OPC UA server, the HMI and the
-command-line tool are under the SIGMA commercial licence. The repository's `LICENSE` says which
-module is which.
+SIGMA is free software, licensed in two parts. `sigma-signals` and `sigma-comm`, the libraries that
+talk to a controller without the model, are under the GNU General Public License, version 3 only.
+Everything else is under the GNU Affero General Public License, version 3 only. The code SIGMA
+generates is yours, under terms of your choice: the generators carry an exception for it. The
+repository's `LICENSE` says which module is which.

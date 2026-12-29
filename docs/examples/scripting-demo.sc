@@ -1,7 +1,8 @@
 //> using scala 3.9.0
 //> using repository ivy2Local
 //> using dep it.grypho.scala.sigma::sigma-dsl:0.0.0-LOCAL
-//> using dep it.grypho.scala.sigma::sigma-generators:0.0.0-LOCAL
+//> using dep it.grypho.scala.sigma::sigma-generators-iec:0.0.0-LOCAL
+//> using dep it.grypho.scala.sigma::sigma-generators-docs:0.0.0-LOCAL
 //> using dep it.grypho.scala.sigma::sigma-persistence:0.0.0-LOCAL
 
 // SIGMA used as a plain library from a Scala CLI script (SIGMA DesignNotes §5.20).
@@ -12,7 +13,7 @@
 //   sbt 'set ThisBuild / version := "0.0.0-LOCAL"' publishLocal   # once, in the checkout
 //   scala-cli run docs/examples/scripting-demo.sc
 //
-// Nothing SIGMA-specific is needed beyond the three `using dep` lines: no
+// Nothing SIGMA-specific is needed beyond the four `using dep` lines: no
 // embedded interpreter, no plugin, no classpath wiring.
 
 import it.grypho.scala.sigma.dsl.*
