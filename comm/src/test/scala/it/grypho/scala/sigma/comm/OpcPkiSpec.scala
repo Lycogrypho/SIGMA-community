@@ -7,6 +7,7 @@ import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
 
 import java.nio.file.{Files, Path}
+import java.nio.file.attribute.{PosixFileAttributeView, PosixFilePermissions}
 import java.util.Comparator
 import scala.jdk.CollectionConverters.*
 import scala.jdk.OptionConverters.*
@@ -35,6 +36,31 @@ class OpcPkiSpec extends AnyFunSpec with Matchers:
         again.thumbprint shouldBe first.thumbprint
         again.applicationUri shouldBe "urn:test:sigma:comm"
         again.keyPair.getPrivate.getEncoded shouldBe first.keyPair.getPrivate.getEncoded
+      }
+
+    // F_0031 — two first runs wrote one temporary file, and each kept the key it had made.
+    it("gives every one of several first runs at once the certificate that is kept"):
+      withDir { dir =>
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try
+          val runs = Vector.fill(4)(pool.submit(() =>
+            new OpcPki(dir, Password).ownCertificate("client", "urn:x", Vector("localhost")).thumbprint))
+          val got  = runs.map(_.get(60, java.util.concurrent.TimeUnit.SECONDS)).distinct
+          got shouldBe Vector(new OpcPki(dir, Password).ownCertificate("client", "urn:x", Vector.empty).thumbprint)
+        finally pool.shutdownNow()
+        val left = Files.list(dir.resolve("own"))
+        try left.iterator.asScala.map(_.getFileName.toString).toSet shouldBe Set("client.pfx", "client.der")
+        finally left.close()
+      }
+
+    // F_0031 — it was 0644 under the usual umask. Windows has no such permissions to check.
+    it("keeps the private key from other accounts"):
+      withDir { dir =>
+        new OpcPki(dir, Password).ownCertificate("client", "urn:x", Vector("localhost"))
+        val store = dir.resolve("own/client.pfx")
+        if Files.getFileStore(store).supportsFileAttributeView(classOf[PosixFileAttributeView]) then
+          PosixFilePermissions.toString(Files.getPosixFilePermissions(store)) shouldBe "rw-------"
+        else Files.exists(store) shouldBe true
       }
 
     it("names the application URI, DNS names and IP addresses it is given"):

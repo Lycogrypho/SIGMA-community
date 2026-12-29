@@ -3,7 +3,7 @@ package it.grypho.scala.sigma.comm
 import org.eclipse.milo.opcua.stack.core.security.{FileBasedCertificateQuarantine, FileBasedTrustListManager}
 import org.eclipse.milo.opcua.stack.core.util.{CertificateUtil, SelfSignedCertificateBuilder, SelfSignedCertificateGenerator}
 
-import java.nio.file.{Files, Path, StandardCopyOption}
+import java.nio.file.{FileAlreadyExistsException, FileSystemException, Files, Path}
 import java.security.cert.X509Certificate
 import java.security.{KeyPair, KeyStore, PrivateKey}
 import java.time.Period
@@ -26,7 +26,7 @@ final case class OwnCertificate(certificate: X509Certificate, keyPair: KeyPair):
   * layout for SIGMA's client and its own server.
   *
   *  - `own/<name>.pfx` — the application's certificate and private key, PKCS #12, made on first
-  *    use and kept after; `own/<name>.der` beside it, for the engineer to load into the PLC;
+  *    use and kept after, for this account alone where the file system has POSIX permissions; `own/<name>.der` beside it, for the engineer to load into the PLC;
   *  - `trusted/certs` and `issuer/certs` (each with a `crl` beside it) — Milo's file-based trust
   *    list: a peer is accepted when its certificate, or its issuer's, is there;
   *  - `rejected/` — every peer certificate refused, for the engineer to inspect and trust.
@@ -111,12 +111,23 @@ final class OpcPki(val dir: Path, keyStorePassword: Array[Char]):
     val ks = KeyStore.getInstance("PKCS12")
     ks.load(null, keyStorePassword) // null-ok: KeyStore.load(null, _) makes an empty store
     ks.setKeyEntry(name, keyPair.getPrivate, keyStorePassword, Array(cert))
-    // Written beside and moved, so a crash never leaves half a key store to be "loaded".
-    val tmp = ownDir.resolve(s"$name.pfx.tmp")
-    Using.resource(Files.newOutputStream(tmp))(ks.store(_, keyStorePassword))
-    Files.move(tmp, store, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-    Files.write(ownDir.resolve(s"$name.der"), cert.getEncoded)
-    OwnCertificate(cert, keyPair)
+    // Written beside and moved, so a crash never leaves half a key store to be "loaded". F_0031 —
+    // `createTempFile` makes its file 0600 on POSIX, which the move keeps, and under a name of its
+    // own: a private key was readable by every account, and two first runs wrote one file.
+    val tmp = Files.createTempFile(ownDir, s".$name.", ".tmp")
+    try
+      Using.resource(Files.newOutputStream(tmp))(ks.store(_, keyStorePassword))
+      // Never replaced: when another first run was faster, its certificate is the one kept. A link,
+      // since a move on POSIX looks for the target and then renames over whatever is there by now;
+      // a file system without links gets the move.
+      try Files.createLink(store, tmp)
+      catch
+        case e: FileAlreadyExistsException                              => throw e
+        case _: UnsupportedOperationException | _: FileSystemException => Files.move(tmp, store)
+      Files.write(ownDir.resolve(s"$name.der"), cert.getEncoded)
+      OwnCertificate(cert, keyPair)
+    catch case _: FileAlreadyExistsException => load(store, name)
+    finally Files.deleteIfExists(tmp)
 
 object OpcPki:
 

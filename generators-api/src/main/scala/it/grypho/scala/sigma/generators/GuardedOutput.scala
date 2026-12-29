@@ -1,9 +1,10 @@
 package it.grypho.scala.sigma.generators
 
-import it.grypho.scala.sigma.persistence.{GeneratedArtifact, GenerationManifest, GenerationStore}
+import it.grypho.scala.sigma.persistence.{AtomicFile, GeneratedArtifact, GenerationManifest, GenerationStore}
 
+import java.io.IOException
 import java.nio.charset.StandardCharsets
-import java.nio.file.{Files, InvalidPathException, Path}
+import java.nio.file.{Files, InvalidPathException, LinkOption, Path}
 
 /** A file that has changed since SIGMA wrote it (M39.2).
   *
@@ -55,7 +56,7 @@ final case class ClobberRefused(edited: Vector[EditedArtifact]) extends WriteRef
   * would be precisely the silent failure this exists to prevent. Both callers go
   * through [[write]] and neither writes generated files itself.
   *
-  * **All-or-nothing.** If any target has been edited, the run writes *nothing*.
+  * **All-or-nothing.** If any target has been edited, or cannot be written, the run writes *nothing*.
   * A half-regenerated directory — some files matching the model, some the plant,
   * and nothing recording which is which — is a worse state than either extreme.
   *
@@ -93,13 +94,21 @@ object GuardedOutput:
       if clashes.nonEmpty then Left(DuplicatePaths(outRoot, clashes))
       else writeInside(outRoot, unique, folder, force)
 
-  /** `rel` under `root`, when it stays there once normalised; `None` when it leaves it or is not a
-    * path at all (SIGMA F_0111). */
+  /** `rel` under `root`, when it stays there once normalised and its links are followed; `None` when
+    * it leaves it or is not a path at all (SIGMA F_0111). By its text alone, a linked folder under
+    * `root` led anywhere (F_0031); `root` itself may be a link. */
   private[generators] def inside(root: Path, rel: String): Option[Path] =
     try
       val base = root.toAbsolutePath.normalize
-      Option(base.resolve(rel).normalize).filter(p => p.startsWith(base) && p != base)
-    catch case _: InvalidPathException => None
+      Option(base.resolve(rel).normalize)
+        .filter(p => p.startsWith(base) && p != base && followed(p).startsWith(followed(base)))
+    catch case _: InvalidPathException | _: IOException => None
+
+  /** `p` with every link resolved, as far as it exists. Throws when a link leads nowhere. */
+  private def followed(p: Path): Path =
+    Iterator.iterate(Option(p))(_.flatMap(x => Option(x.getParent))).takeWhile(_.isDefined).flatten
+      .find(Files.exists(_, LinkOption.NOFOLLOW_LINKS))
+      .fold(p)(there => there.toRealPath().resolve(there.relativize(p)).normalize)
 
   private def writeInside(
       outRoot: Path, files: Vector[GeneratedFile], folder: Option[Path], force: Boolean
@@ -127,11 +136,10 @@ object GuardedOutput:
 
     if edited.nonEmpty then Left(ClobberRefused(edited))
     else
-      val written = targets.map { (gf, dest) =>
-        Option(dest.getParent).foreach(Files.createDirectories(_))
-        Files.writeString(dest, gf.content, StandardCharsets.UTF_8)
-        GeneratedArtifact(GenerationStore.key(dest), GenerationStore.hash(gf.content))
-      }
+      targets.foreach((_, dest) => Option(dest.getParent).foreach(Files.createDirectories(_)))
+      AtomicFile.writeAll(targets.map((gf, dest) => dest -> gf.content))
+      val written = targets.map((gf, dest) =>
+        GeneratedArtifact(GenerationStore.key(dest), GenerationStore.hash(gf.content)))
       // Recorded after a successful write, and only then: a manifest claiming
       // files that were never written would refuse a later run for no reason.
       folder.foreach(f => GenerationStore.write(f, manifest.updated(written)))

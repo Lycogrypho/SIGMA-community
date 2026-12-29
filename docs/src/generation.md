@@ -23,8 +23,9 @@ the [cheat sheet](cheatsheet.md); the control-module blocks themselves are speci
   `Vector[GeneratedFile]` — a relative path and its text — and writes nothing. The CLI and the
   HMI write through one guard, `GuardedOutput`, which refuses the whole run if any file it
   wrote before has been edited since, unless `--force` is given, and refuses it whatever
-  `--force` says if any path would land outside the output folder, or if two files would land
-  on one path with different contents. Paths are compared without case, as Windows and macOS
+  `--force` says if any path would land outside the output folder, links followed, or if two files
+  would land on one path with different contents. A run writes every file or none: when one cannot
+  be written, a full disk or a file another program holds, those already replaced are put back. Paths are compared without case, as Windows and macOS
   compare them. A controller, or a cell without one, may not be named `alarms` or `interfaces`
   in any case: the SCADA exports write their alarm files in folders of those names, beside a
   folder per controller.

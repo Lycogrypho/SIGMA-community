@@ -790,7 +790,7 @@ lazy val opc = project
 
 lazy val hmi = project
   .in(file("hmi"))
-  .dependsOn(comm, opc, runtime, generatorsIec, generatorsDocs, hmiCore.jvm)
+  .dependsOn(comm, opc, runtime, generatorsIec, generatorsDocs, hmiCore.jvm, testkit % Test)
   .settings(
     commonSettings,
     // SIGMA D_0007 — a library: the browser editor's back end; its clients are `comm`'s (SIGMA F_0093).

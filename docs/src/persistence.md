@@ -156,7 +156,8 @@ Each file is replaced whole or not at all. `AtomicFile` writes the new content t
 file beside the target, forces it to the disk and moves it over the target, so a save cut short
 by a full disk, a crash or a power loss leaves the previous file. The model, both sidecars, a
 library entry and the CLI's `reverse`, `import-pid` and REPL `save` all write this way.
-Generated code and exports do not: they are made again from the model.
+Exports do not: they are made again from the model. Generated code is written as one set, every
+file of a run or none of them, and is not forced to the disk.
 
 ```scala mdoc:compile-only
 import java.nio.file.Path

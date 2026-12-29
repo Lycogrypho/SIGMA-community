@@ -1,6 +1,7 @@
 package it.grypho.scala.sigma.generators
 
 import it.grypho.scala.sigma.persistence.GenerationStore
+import it.grypho.scala.sigma.testkit.Links
 import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -27,6 +28,21 @@ class GuardedOutputSpec extends AnyFunSpec with Matchers:
     Vector(GeneratedFile("st/cell1/phase_Fill.st", content))
 
   private def contentOf(p: Path): String = Files.readString(p, StandardCharsets.UTF_8)
+
+  describe("a run that fails"):
+
+    // F_0031 — the files before the one that failed were already the new run's.
+    it("leaves every file as it was, and the manifest too"):
+      withTempFolder { dir =>
+        val out = dir.resolve("exports")
+        GuardedOutput.write(out, Vector(GeneratedFile("st/a.st", "A1")), Some(dir))
+        Files.createDirectories(out.resolve("st/b.st"))
+        val before = GenerationStore.read(dir)
+        an[java.io.IOException] should be thrownBy
+          GuardedOutput.write(out, Vector(GeneratedFile("st/a.st", "A2"), GeneratedFile("st/b.st", "B2")), Some(dir))
+        contentOf(out.resolve("st/a.st")) shouldBe "A1"
+        GenerationStore.read(dir) shouldBe before
+      }
 
   describe("first generate"):
 
@@ -228,6 +244,23 @@ class GuardedOutputSpec extends AnyFunSpec with Matchers:
       withTempFolder { dir =>
         val out = dir.resolve("exports")
         GuardedOutput.write(out, Vector(GeneratedFile("st/..cell/a.st", "A")), None) shouldBe a[Right[?, ?]]
+      }
+
+    // F_0031 — the check was on the path's text, which a link does not change.
+    it("is refused when a linked folder leads out, and accepted when the output folder is the link"):
+      withTempFolder { dir =>
+        val out   = Files.createDirectories(dir.resolve("exports"))
+        val other = Files.createDirectories(dir.resolve("other"))
+        Links.folder(out.resolve("st"), other)
+        GuardedOutput.write(out, Vector(GeneratedFile("st/cell/a.st", "X")), Some(dir)).left.toOption
+          .getOrElse(fail("should refuse")) shouldBe a[OutsideOutput]
+        Files.exists(other.resolve("cell")) shouldBe false
+        Files.writeString(other.resolve("b.st"), "S", StandardCharsets.UTF_8)
+        GuardedOutput.previous(out)("st/b.st") shouldBe None
+
+        Links.folder(dir.resolve("linked"), other)
+        GuardedOutput.write(dir.resolve("linked"), Vector(GeneratedFile("st/a.st", "OK")), None) shouldBe a[Right[?, ?]]
+        contentOf(other.resolve("st/a.st")) shouldBe "OK"
       }
 
     it("is never read back as a previous run's file"):

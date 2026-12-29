@@ -202,7 +202,7 @@ val client = new OpcClient("opc.tcp://plc-01:4840", security)
 
 - **The client's certificate** is made the first time it is needed, in `pki/own/client.pfx`,
   with `pki/own/client.der` beside it to load into the PLC's trust list. It is kept: trusting
-  it once is enough.
+  it once is enough. On Linux and macOS only the account that made `client.pfx` can read it.
 - **A server the client does not trust is refused**, never retried: `connect` throws
   `ServerCertificateRefused` with the certificate's subject and SHA-1 thumbprint, and the
   certificate lands in `pki/rejected/`. Compare the thumbprint with the PLC's and call
