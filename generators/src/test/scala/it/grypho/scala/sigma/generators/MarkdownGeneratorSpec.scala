@@ -92,6 +92,47 @@ class MarkdownGeneratorSpec extends AnyFunSpec with Matchers:
       val content = MarkdownGenerator.generate(SigmaProject(cells = Vector(emptyCell))).head.content
       content should include("_No conditions defined._")
 
+    // F_0019 — without its brackets the row described another interlock: a || (b && c).
+    it("keeps the brackets a compound condition needs"):
+      import Condition.*
+      val (a, b, c) = (Status(Tag("A")), Status(Tag("B")), OverThreshold(Tag("C"), Threshold.Literal(5.0)))
+      val conditions = Map("and" -> And(Or(a, b), c), "or" -> Or(And(a, b), c), "xor" -> Xor(a, Or(b, c)), "not" -> Negate(And(a, b)))
+      val content = MarkdownGenerator.generate(SigmaProject(cells = Vector(cell.copy(units =
+        Vector(unit.copy(conditions = ConditionCatalog(conditions))))))).head.content
+      content should include("| and | And | — | (status(A) \\|\\| status(B)) && over(C, 5.0) |")
+      content should include("| or | Or | — | status(A) && status(B) \\|\\| over(C, 5.0) |")
+      content should include("| xor | Xor | — | status(A) ^ (status(B) \\|\\| over(C, 5.0)) |")
+      content should include("| not | Negate | — | !(status(A) && status(B)) |")
+
+  // ── The user's text (F_0019) ──────────────────────────────────────────────
+
+  describe("a name holding '|' or a line break"):
+
+    it("adds no column to a table and no line to the document"):
+      val bad = "a|b\n# injected"
+      val t   = Tag(bad)
+      val ref = ConditionRef(bad)
+      val em  = EquipmentModule(bad, bad, Vector(Parameter(bad, bad, 0.0, 1.0)),
+        Vector(PrimitiveCM(CmType.DO, t, bad, ref), CM_V2S(t, t, bad)),
+        Vector(State(bad, Vector(Command(CmRef(t), bad, guards = Vector(ref))))))
+      val conditions = Vector(Condition.Status(t), Condition.OverThreshold(t, Threshold.Param(ParamRef(bad))),
+        Condition.BelowThreshold(t, Threshold.Literal(1.0)), Condition.TimerOver(bad, Threshold.Literal(1.0)),
+        Condition.Ref(bad), Condition.CmFault(t, bad), Condition.CommLost(bad),
+        Condition.And(Condition.Status(t), Condition.Ref(bad)))
+      val catalog = ConditionCatalog(conditions.zipWithIndex.map((c, i) => s"$bad$i" -> c).toMap)
+      val ph   = Phase(bad, execute = PhaseSlot.Flat(Vector(DeviceStatus(EmRef(bad), StateRef(bad)))), aborting = PhaseSlot.Flat())
+      val u    = ProcessUnit(bad, bad, catalog, Vector(em), Phases(PhaseModelKind.StateMachine, Vector(ph)))
+      val plat = PlatformConfig(plc = Some(PlcConfig(bad, bad)), scada = Some(ScadaConfig(bad)))
+      val content = MarkdownGenerator.generate(SigmaProject(cells = Vector(ProcessCell(bad, bad, Vector(u))),
+        platform = Some(plat), sigmaVersion = bad)).head.content
+      val lines = content.linesIterator.toVector
+      lines.filter(_.startsWith("# ")) should have size 1
+      def columns(l: String) = """(?<!\\)\|""".r.findAllIn(l).size
+      val tables = lines.foldLeft(Vector(Vector.empty[String]))((acc, l) =>
+        if l.startsWith("|") then acc.init :+ (acc.last :+ l) else acc :+ Vector.empty).filter(_.nonEmpty)
+      tables.size shouldBe 6
+      for table <- tables; row <- table do withClue(s"$row: ")(columns(row) shouldBe columns(table.head))
+
   // ── Equipment module ──────────────────────────────────────────────────────
 
   describe("equipment module"):

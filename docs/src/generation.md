@@ -368,7 +368,8 @@ reads the simulation and the plant alike; see [OPC UA and the HMI](opc-hmi.md).
 
 `--platform markdown` writes one `docs/<cell>.md` per cell: the platform when one is declared,
 then per unit its condition catalog, each equipment module and the phases — for review and
-sign-off.
+sign-off. A condition built from others is shown as the expression the editor shows, brackets
+included.
 
 `--platform scala` writes the project back out as DSL source, `scala/GeneratedProject.scala`. It
 is a scaffold, not a source of truth: SIGMA never reads it back and regenerating overwrites it.
