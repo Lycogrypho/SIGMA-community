@@ -15,9 +15,37 @@ import java.nio.charset.StandardCharsets
   */
 class UiTokenSpec extends AnyFunSpec with Matchers:
 
-  private def exit(args: String*): Int =
-    val buf = new ByteArrayOutputStream()
-    Console.withOut(new PrintStream(buf, true, StandardCharsets.UTF_8))(Main.run(args.toArray))
+  private def exit(args: String*): Int = run(args*)._1
+
+  private def run(args: String*): (Int, String) =
+    val buf  = new ByteArrayOutputStream()
+    val code = Console.withOut(new PrintStream(buf, true, StandardCharsets.UTF_8))(Main.run(args.toArray))
+    (code, buf.toString(StandardCharsets.UTF_8))
+
+  // F_0054 — a widened HMI started with a warning alone, and wrote wherever a request said.
+  describe("sigma ui --host beyond this machine"):
+
+    it("is refused without --insecure, before the project folder is touched"):
+      val dir = java.nio.file.Files.createTempDirectory("sigma-ui-insecure")
+      val (code, out) = run("ui", dir.toString, "--create", "--host", "0.0.0.0")
+      code shouldBe 1
+      out should include("--insecure")
+      out should include("SSH tunnel")
+      dir.toFile.list() shouldBe empty
+
+    it("accepts --insecure, and loopback without it"):
+      Ui.insecureBind("0.0.0.0", Array("--host", "0.0.0.0", "--insecure")) shouldBe None
+      Ui.insecureBind("localhost", Array.empty) shouldBe None
+
+    it("needs a folder to keep its files in"):
+      val (code, out) = run("ui", "--host", "0.0.0.0", "--insecure")
+      code shouldBe 1
+      out should include("--root")
+
+    it("refuses a --root that is no folder"):
+      val (code, out) = run("ui", "--root", "no-such-folder")
+      code shouldBe 1
+      out should include("no-such-folder is not a folder")
 
   // F_0026 — a widened --host said nothing of the token crossing the network in clear.
   describe("Ui.bindWarnings"):

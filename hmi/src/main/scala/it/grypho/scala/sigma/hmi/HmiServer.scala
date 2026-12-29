@@ -4,9 +4,9 @@ import it.grypho.scala.sigma.comm.{OpcClient, OpcSecurity}
 
 import it.grypho.scala.sigma.hmi.project.ProjectApi
 import it.grypho.scala.sigma.opc.OpcServerConfig
-import it.grypho.scala.sigma.persistence.SigmaProject
+import it.grypho.scala.sigma.persistence.{RealPath, SigmaProject}
 
-import java.nio.file.Path
+import java.nio.file.{Files, Path}
 
 /** Server-side orchestrator for the Graphical HMI (M10).
   *
@@ -26,7 +26,8 @@ import java.nio.file.Path
   * The server binds to `host` — the default `127.0.0.1` keeps the HMI **loopback
   * only**, which is the intended single-user commissioning posture.  Widening
   * `host` (e.g. to `0.0.0.0`) needs `authToken`, and is refused without one
-  * (SIGMA F_0173); `sigma ui` always sets one. With the token, requests to the data / mutation contexts must carry a
+  * (SIGMA F_0173); `sigma ui` always sets one. It also confines the files a request may name to
+  * `root` (F_0054). With the token, requests to the data / mutation contexts must carry a
   * matching `X-Sigma-Token` header, or the cookie a browser gets by opening
   * [[browserUrl]] (see [[HmiApi]]).
   *
@@ -49,6 +50,9 @@ import java.nio.file.Path
   *                       a test narrows them (SIGMA F_0125)
   * @param maxEventStreams how many live-value streams may be open at once; another answers 503
   *                       (SIGMA F_0146)
+  * @param root           the folder every path a request names must be under (F_0054). When `host` is
+  *                       not loopback and none is given, it is the one holding the project; see
+  *                       [[HmiServer.confinement]], whose refusals are thrown here
   */
 final class HmiServer(
     initial: SigmaProject,
@@ -61,11 +65,17 @@ final class HmiServer(
     authToken: Option[String] = None,
     simOpcHost: String = OpcServerConfig.Loopback,
     platforms: it.grypho.scala.sigma.generators.Platforms = it.grypho.scala.sigma.generators.Platforms.installed,
-    maxEventStreams: Int = HmiApi.MaxStreams
+    maxEventStreams: Int = HmiApi.MaxStreams,
+    root: Option[Path] = None
 ):
 
+  /** The folder every path a request names must be under; `None` when any is accepted, which a
+    * widened `host` never gives (F_0054). */
+  val confinedTo: Option[Path] =
+    HmiServer.confinement(host, root, sourcePath, folderPath).fold(why => throw IllegalArgumentException(why), identity)
+
   /** Project state + REST handler; also the mutation entry point for tests. */
-  val projectApi: ProjectApi = new ProjectApi(initial, sourcePath, folderPath, platforms)
+  val projectApi: ProjectApi = new ProjectApi(initial, sourcePath, folderPath, platforms, confinedTo)
 
   // Simulating, the client connects where the server will listen: a bind to one address
   // is reached there, not at the endpoint's own host (SIGMA F_0078). Anonymous and unsecured, as
@@ -129,3 +139,27 @@ final class HmiServer(
 object HmiServer:
   /** Default endpoint of SIGMA's own embedded OPC UA server. */
   val DefaultOpcEndpoint: String = "opc.tcp://127.0.0.1:4840/sigma"
+
+  /** The folder an HMI bound to `host` confines its requests' paths to, links resolved (F_0054): its
+    * token crosses the network in clear, and whoever reads it could otherwise write any file this
+    * account can.
+    *
+    * `root` when given, whatever the host. Without one, `None` on loopback, and on a wider host the
+    * folder holding the project folder or file; the project folder itself when only the file
+    * system's root holds it. `Left` says why there is none: `root` is not a folder or does not hold
+    * the project folder, or there is no project to take one from. */
+  def confinement(host: String, root: Option[Path], sourcePath: Option[Path],
+                  folderPath: Option[Path]): Either[String, Option[Path]] =
+    // `p`'s folder, unless that is the whole file system.
+    def holding(p: Path): Option[Path] = Option(p.getParent).filter(_ != p.getRoot)
+    root match
+      case Some(r) if !Files.isDirectory(r) => Left(s"the root $r is not a folder")
+      case Some(r) =>
+        folderPath.filterNot(RealPath.isUnder(_, r)).map(d => s"the project $d is outside the root $r")
+          .toLeft(Some(RealPath.of(r)))
+      case None if HmiApi.isLoopback(host) => Right(None)
+      case None =>
+        folderPath.map(RealPath.of).map(d => holding(d).getOrElse(d))
+          .orElse(sourcePath.map(RealPath.of).flatMap(holding))
+          .toRight(s"an HMI bound to $host needs a folder to keep its files in: name a project folder, or a root")
+          .map(Some(_))

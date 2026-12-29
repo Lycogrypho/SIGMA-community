@@ -4,7 +4,7 @@ import com.sun.net.httpserver.{HttpExchange, HttpHandler}
 import it.grypho.scala.sigma.generators.*
 import it.grypho.scala.sigma.hmi.HttpSupport.{errorJson as errJson, query, read, readBody, respondJson, respondThrowable}
 import it.grypho.scala.sigma.hmicore.*
-import it.grypho.scala.sigma.persistence.{LibraryEntry, LibraryEntryMeta, LibraryKind, LibraryStore, OpenError, ProjectFolder, SigmaProject}
+import it.grypho.scala.sigma.persistence.{LibraryEntry, LibraryEntryMeta, LibraryKind, LibraryStore, OpenError, ProjectFolder, RealPath, SigmaProject}
 // Aliased: `hmicore.*` above brings its own wire-mirror LayoutSidecar, and the
 // two are structurally identical by design (SIGMA §5.24) but not the same type.
 import it.grypho.scala.sigma.persistence.{LayoutSidecar as DiskLayout, LayoutStore as DiskLayoutStore}
@@ -118,9 +118,12 @@ import java.util.concurrent.atomic.AtomicReference
   * Every mutation goes through [[it.grypho.scala.sigma.hmi.project.ProjectMutations ProjectMutations]] and therefore through
   * `Validate`: on success the handler answers 200 with the updated project; on
   * failure 400 with `{"error": …}` and the in-memory project is left untouched.
+  *
+  * @param root the folder every path a request names must be under, links followed (F_0054); a
+  *             relative one is then taken from it. `None` accepts any path.
   */
 final class ProjectApi(initial: SigmaProject, initialPath: Option[Path] = None, initialFolderPath: Option[Path] = None,
-                       platforms: Platforms = Platforms.installed):
+                       platforms: Platforms = Platforms.installed, root: Option[Path] = None):
 
   private val ref                                   = new AtomicReference[SigmaProject](initial)
   // One field, not two nullable paths: see [[ProjectOrigin]] for why "new" and
@@ -384,7 +387,7 @@ final class ProjectApi(initial: SigmaProject, initialPath: Option[Path] = None, 
           case Some(s) => userPath(s)
           case None =>
             _origin.folder
-              .map(d => Right(ProjectFolder.exportsDir(d).resolve(s"${ProjectFolder.projectName(d)}-iomap.csv")))
+              .map(d => confined(ProjectFolder.exportsDir(d).resolve(s"${ProjectFolder.projectName(d)}-iomap.csv")))
               .getOrElse(Left("no project folder — save the project first, or give an explicit path"))
         target.flatMap(ProjectMutations.exportIoCsv(current, _)) match
           case Right(p)  => respondJson(exchange, 200, ujson.Obj("path" -> p.toString).render())
@@ -973,7 +976,7 @@ final class ProjectApi(initial: SigmaProject, initialPath: Option[Path] = None, 
           val req  = read[NewProjectRequest](body)
           val name = req.name.trim
           // SIGMA F_0122 — the name is checked before it is resolved: `..` named the destination's parent.
-          folderNameProblem(name).toLeft(()).flatMap(_ => userPath(req.at)).map(_.resolve(name)).flatMap { d =>
+          folderNameProblem(name).toLeft(()).flatMap(_ => userPath(req.at)).map(_.resolve(name)).flatMap(confined).flatMap { d =>
             for
               _ <- Either.cond(ProjectFolder.candidates(d).isEmpty, (),
                      s"$d already contains a project")
@@ -1054,7 +1057,7 @@ final class ProjectApi(initial: SigmaProject, initialPath: Option[Path] = None, 
           case Some(s) => userPath(s)
           case None =>
             origin.folder
-              .map(d => Right(ProjectFolder.exportsDir(d).resolve(s"${ProjectFolder.projectName(d)}.xml")))
+              .map(d => confined(ProjectFolder.exportsDir(d).resolve(s"${ProjectFolder.projectName(d)}.xml")))
               .getOrElse(Left("no project folder — save the project first, or give an explicit path"))
         target.flatMap { p =>
           Option(p.getParent).foreach(Files.createDirectories(_))
@@ -1123,10 +1126,9 @@ final class ProjectApi(initial: SigmaProject, initialPath: Option[Path] = None, 
                 // project that produced them. `out` still overrides, and an
                 // imported or unsaved project has no folder, so it keeps the old
                 // working-directory default rather than failing.
-                val defaultOut = origin.folder
-                  .map(ProjectFolder.exportsDir(_, pl).toString)
-                  .getOrElse(".")
-                outPath(q.getOrElse("out", defaultOut), origin.folder) match
+                val out = q.get("out").map(outPath(_, origin.folder)).getOrElse(
+                  confined(origin.folder.map(ProjectFolder.exportsDir(_, pl)).orElse(root).getOrElse(Path.of("."))))
+                out match
                   case Left(err) => respondJson(exchange, 400, errJson(err))
                   case Right(outDir) =>
                     // SIGMA F_0125 — the CLI's run body: layout, `Generator.source` (SIGMA §1.25c, SIGMA F_0095),
@@ -1348,17 +1350,25 @@ final class ProjectApi(initial: SigmaProject, initialPath: Option[Path] = None, 
   // shared via `HttpSupport` (imported above); only the domain-specific
   // path-safety check lives here.
 
-  /** A path the user chose — a folder to open or save, a file to export to — normalised, refusing
-    * a relative one that climbs out of where it is resolved. An absolute path passes: the HMI
-    * serves the user's own machine, and choosing any folder there is theirs to do (SIGMA F_0111; it was
-    * called `safePath`, which promised more than it checks). */
-  private def userPath(raw: String): Either[String, Path] =
+  /** `raw` normalised, refusing a relative path that climbs out of where it is resolved. */
+  private def parsePath(raw: String): Either[String, Path] =
     Try(Path.of(raw).normalize()).toEither.left.map(e => s"not a path: '$raw' (${e.getMessage})").flatMap { p =>
       if p.startsWith("..") then Left(s"path traversal rejected: '$raw'")
       else Right(p)
     }
 
-  /** Where `generate` writes: [[userPath]], a relative one under the project folder when there is
-    * one rather than the server's working directory (SIGMA F_0111). */
+  /** `p`, when [[root]] is not set or `p` is under it (F_0054). */
+  private def confined(p: Path): Either[String, Path] =
+    root.filterNot(RealPath.isUnder(p, _)).map(r =>
+      s"'$p' is outside $r, the folder this HMI is confined to").toLeft(p)
+
+  /** A path the user chose — a folder to open or save, a file to export to. Without a [[root]] an
+    * absolute path passes: the HMI serves the user's own machine, and choosing any folder there is
+    * theirs to do (SIGMA F_0111; it was called `safePath`, which promised more than it checks). */
+  private def userPath(raw: String): Either[String, Path] =
+    parsePath(raw).map(p => root.fold(p)(_.resolve(p))).flatMap(confined)
+
+  /** Where `generate` writes: a relative path is under the project folder when there is one, rather
+    * than the server's working directory (SIGMA F_0111). */
   private def outPath(raw: String, folder: Option[Path]): Either[String, Path] =
-    userPath(raw).map(p => if p.isAbsolute then p else folder.fold(p)(_.resolve(p).normalize))
+    parsePath(raw).map(p => folder.orElse(root).fold(p)(_.resolve(p).normalize)).flatMap(confined)

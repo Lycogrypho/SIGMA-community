@@ -54,8 +54,15 @@ A guided session in the HMI is the [tutorial](tutorial.md), SIGMA §9; the `sigm
   refuses a blank `--token` or `SIGMA_TOKEN` with exit 1, `HmiApi` refuses a blank one at
   construction, and an empty token in a request is never admitted (SIGMA F_0133). The HMI is plain
   HTTP: on a widened bind the token and the project cross the network unencrypted, so `sigma ui`
-  warns each time, and an SSH tunnel to a loopback HMI is the way to reach it from another
-  machine ([tutorial](tutorial.md)). Independently of the token, a request from another
+  refuses one with exit 1 unless `--insecure` accepts it, and warns each time. An SSH tunnel to
+  a loopback HMI is the way to reach it from another machine ([tutorial](tutorial.md)).
+- **A widened HMI opens and writes files only under one folder**: `--root <dir>`, else the folder
+  that holds the project (the project folder itself when only the file system's root holds it).
+  With neither, it does not start. The folder a request names, the file it exports to and the
+  project's own `exports/` are checked with their links followed, and a path outside answers 400.
+  The class library, in `~/.sigma/library`, is still read and written. On loopback there is no
+  limit unless `--root` sets one.
+- **Other sites are refused.** Independently of the token, a request from another
   site, or one that reached a loopback-bound server under a foreign host name, is refused with
   403.
 - **The OPC UA server is anonymous and unencrypted, so it binds to loopback by default.**
@@ -275,7 +282,9 @@ println(s"HMI at ${hmi.url}")
 hmi.stop()
 ```
 
-**Binding and security.** The HTTP server binds `--host` (default `127.0.0.1`). The data and
+**Binding and security.** The HTTP server binds `--host` (default `127.0.0.1`; a wider one needs
+`--insecure`). In a program, `HmiServer` takes the same limit as `root`: a wider `host` with no
+project and no `root` is refused at construction, and so is one without an `authToken`. The data and
 mutation contexts — `/api/project`, `/api/sim`, `/api/events`, `/api/write`, `/api/library`,
 `/api/layout`, `/api/pid` — pass two filters; the page shell (`/`, `/sigma-ui/…`) passes
 neither, carrying no data.

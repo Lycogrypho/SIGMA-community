@@ -39,6 +39,13 @@ object Ui:
       case Left(why) =>
         println(s"[ui] ERROR: $why")
         return 1
+    // F_0054 — before the project is opened, which `--create` and `--from` write to.
+    val host = optValue(args, "--host").getOrElse(OpcServerConfig.Loopback)
+    insecureBind(host, args) match
+      case Some(why) =>
+        println(s"[ui] ERROR: $why")
+        return 1
+      case None => ()
     val pathArg = ProjectArg.positional(args).map(Path.of(_))
 
     // Folder or legacy file, and the missing-model choices, are the same for
@@ -57,14 +64,19 @@ object Ui:
           (opened.project, Some(opened.source), opened.folder)
     val (project, sourcePath, folderPath) = loaded
 
-    val host    = optValue(args, "--host").getOrElse(OpcServerConfig.Loopback)
     val opcHost = optValue(args, "--opc-host").getOrElse(OpcServerConfig.Loopback)
+    val root = HmiServer.confinement(host, optValue(args, "--root").map(Path.of(_)), sourcePath, folderPath) match
+      case Right(r)  => r
+      case Left(why) =>
+        println(s"[ui] ERROR: $why (--root <dir>)")
+        return 1
     bindWarnings(host, opcHost).foreach(println)
+    root.foreach(r => println(s"[ui] files are opened and written only under $r"))
 
     // SIGMA F_0188 — before the JVM's first HttpServer, which reads the limits once.
     HmiApi.limitRequests()
     val server = new HmiServer(project, sourcePath, folderPath, port, host = host, authToken = Some(token),
-                               simOpcHost = opcHost)
+                               simOpcHost = opcHost, root = root)
     server.start()
     println(s"[ui] SIGMA HMI listening on ${server.url}")
     println(s"[ui] open ${server.browserUrl} in a browser; it keeps the token as a cookie.")
@@ -129,16 +141,24 @@ object Ui:
     java.security.SecureRandom().nextBytes(bytes)
     java.util.Base64.getUrlEncoder.withoutPadding.encodeToString(bytes)
 
+  /** Why `sigma ui` does not bind the HMI to `host`: beyond this machine it is plain HTTP, which only
+    * `--insecure` accepts (F_0054). `None` when it does. */
+  private[cli] def insecureBind(host: String, args: Array[String]): Option[String] =
+    Option.when(!OpcServerConfig.isLoopback(host) && !args.contains("--insecure"))(
+      s"--host $host reaches beyond this machine, and the HMI is plain HTTP: its token and the project would " +
+        "cross the network unencrypted. Reach a loopback HMI through an SSH tunnel " +
+        "(ssh -L 8080:127.0.0.1:8080 user@this-machine), or add --insecure to accept it.")
+
   /** What `sigma ui` warns of when a server is bound beyond this machine.
     *
     * The HMI is plain HTTP (F_0026): its token, like the project, can be read on the way, and
-    * whoever holds it can write files wherever this account can. The OPC UA server has no
-    * authentication to turn on, so its warning does not depend on the token (SIGMA F_0078). */
+    * whoever holds it can do what the HMI does. The OPC UA server has no authentication to turn
+    * on, so its warning does not depend on the token (SIGMA F_0078). */
   private[cli] def bindWarnings(host: String, opcHost: String): Vector[String] =
     val http = Vector(
       s"[ui] WARNING: the HMI is plain HTTP; bound to $host, its token and the project cross the",
-      "[ui]          network unencrypted, and whoever reads the token can write any file this",
-      "[ui]          account can. An SSH tunnel to a loopback HMI avoids both.")
+      "[ui]          network unencrypted, and whoever reads the token can write any file the HMI",
+      "[ui]          can, the class library included. An SSH tunnel to a loopback HMI avoids both.")
     val opc = Vector(
       "[ui] WARNING: the simulation's OPC UA server is anonymous and unencrypted; bound",
       s"[ui]          to $opcHost, anyone who reaches it can read and write the simulation.")
@@ -174,7 +194,12 @@ object Ui:
        |  --from <file>     …or adopt this file as the project (copied; XML converted)
        |  --host <addr>     Bind address (default: 127.0.0.1, loopback only). The HMI is
        |                    plain HTTP: on a wider one the token and the project cross
-       |                    the network unencrypted. Prefer an SSH tunnel.
+       |                    the network unencrypted, so it needs --insecure. Prefer an
+       |                    SSH tunnel.
+       |  --insecure        Accept that, for a --host beyond this machine.
+       |  --root <dir>      Open and write files only under this folder. Without it, a
+       |                    --host beyond this machine uses the folder that holds the
+       |                    project, and loopback has no limit.
        |  --token <value>   The token the data/mutation endpoints require. Without it,
        |                    SIGMA_TOKEN is read, and without that a token is generated
        |                    for the session; either way one is always required.
@@ -197,6 +222,6 @@ object Ui:
        |  sigma ui ColdStore/ --port 9000
        |  sigma ui ColdStore/ --from old-model.json   (adopt a file into the folder)
        |  sigma ui legacy-project.xml                 (import — save asks for a folder)
-       |  sigma ui ColdStore/ --host 0.0.0.0             (token from SIGMA_TOKEN, or generated)
+       |  sigma ui ColdStore/ --host 0.0.0.0 --insecure  (token from SIGMA_TOKEN, or generated)
        |  sigma ui ColdStore/ --opc-host 0.0.0.0          (a SCADA on another machine)
        |""".stripMargin

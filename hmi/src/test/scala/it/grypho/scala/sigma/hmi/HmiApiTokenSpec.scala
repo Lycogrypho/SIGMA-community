@@ -83,15 +83,18 @@ class HmiApiTokenSpec extends AnyFunSpec with Matchers:
 
   describe("a bind beyond loopback (SIGMA F_0173)"):
 
+    // Required there since F_0054.
+    val root = java.nio.file.Files.createTempDirectory("sigma-token-root")
+
     it("is refused without a token, before anything binds"):
       val e = intercept[IllegalArgumentException](
-        new HmiServer(SigmaProject(cells = Vector.empty), None, port = 0, host = "0.0.0.0"))
-      e.getMessage should include("0.0.0.0")
+        new HmiServer(SigmaProject(cells = Vector.empty), None, port = 0, host = "0.0.0.0", root = Some(root)))
+      e.getMessage should include("authToken")
 
     it("is accepted with one"):
       noException should be thrownBy
         new HmiServer(SigmaProject(cells = Vector.empty), None, port = 0, host = "0.0.0.0",
-                      authToken = Some(Token))
+                      authToken = Some(Token), root = Some(root))
 
   describe("HmiServer.browserUrl"):
 

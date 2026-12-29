@@ -482,7 +482,9 @@ terminal the three answers are flags:
 | Flag | Default | Purpose |
 |------|---------|---------|
 | `--port <n>` | `8080` | HTTP listen port, 0-65535; another value exits 1 |
-| `--host <addr>` | `127.0.0.1` | Bind address (loopback by default) |
+| `--host <addr>` | `127.0.0.1` | Bind address (loopback by default); a wider one needs `--insecure` |
+| `--insecure` | *(off)* | Accepts that a wider `--host` sends the token and the project unencrypted |
+| `--root <dir>` | the folder holding the project on a wider `--host`, else no limit | Opens and writes files only under this folder |
 | `--token <value>` | `SIGMA_TOKEN`, else generated | The token every data/mutation request needs; always required |
 | `--opc-host <addr>` | `127.0.0.1` | Bind address of the simulation's OPC UA server (anonymous; not covered by `--token`) |
 | `--create` | *(none)* | Start an empty project in the folder |
@@ -505,16 +507,7 @@ header on every data or mutation request instead; give it a fixed token through 
 which, unlike `--token`, does not show in the process list. The page shell (`/`) stays open
 without a token; it carries no data.
 
-To bind to all interfaces (e.g. on a lab LAN):
-
-```sh
-SIGMA_TOKEN=s3cret java -jar sigma.jar ui ~/projects/ColdStore --host 0.0.0.0
-```
-
-`sigma ui` then prints `http://<host>:8080/?token=s3cret`, and a warning: the HMI is plain HTTP, so
-the token and the project cross the network unencrypted, and whoever reads the token can write any
-file your account can. To reach the HMI from another machine without that, leave it on loopback and
-open an SSH tunnel from the other machine:
+To reach the HMI from another machine, leave it on loopback and open an SSH tunnel from there:
 
 ```sh
 ssh -L 8080:127.0.0.1:8080 user@machine-running-sigma
@@ -522,6 +515,19 @@ ssh -L 8080:127.0.0.1:8080 user@machine-running-sigma
 
 Then open the printed `http://127.0.0.1:8080/?token=…` URL there. Keep the port the same at both
 ends.
+
+Without a tunnel, `sigma ui` can bind to all interfaces, for example on a lab network. The HMI is
+plain HTTP, so the token and the project then cross the network unencrypted, and it starts only when
+`--insecure` accepts that:
+
+```sh
+SIGMA_TOKEN=s3cret java -jar sigma.jar ui ~/projects/ColdStore --host 0.0.0.0 --insecure
+```
+
+It warns each time and prints `http://<host>:8080/?token=s3cret`. Whoever reads the token can drive
+the HMI as you do. The files it opens and writes are then only those under the folder that holds the
+project, `~/projects` here, or under the one `--root` names, and the class library. A path outside
+that folder is refused, and a relative one is taken from it.
 
 The simulation's OPC UA server stays on loopback: `--host` does not move it. For a SCADA on another
 machine, add `--opc-host 0.0.0.0` (or the one interface it should listen on). That server is

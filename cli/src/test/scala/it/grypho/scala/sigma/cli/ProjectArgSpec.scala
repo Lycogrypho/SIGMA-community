@@ -163,6 +163,7 @@ class ProjectArgSpec extends AnyFunSpec with Matchers:
       ProjectArg.positional(Array("Plant", "--from", "old.json")) shouldBe Some("Plant")
       ProjectArg.positional(Array("--scenario", "fills", "Plant")) shouldBe Some("Plant")
       ProjectArg.positional(Array("--opc-host", "0.0.0.0", "Plant")) shouldBe Some("Plant")
+      ProjectArg.positional(Array("--root", "projects", "--insecure", "Plant")) shouldBe Some("Plant")
 
     it("answers None when only flags and their values are given"):
       ProjectArg.positional(Array("--port", "9000")) shouldBe None

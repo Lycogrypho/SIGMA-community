@@ -98,7 +98,7 @@ object ProjectArg:
   /** Every flag of every command that takes a value. One list, so no command can take a
     * flag's value for its project argument (SIGMA D_0040). */
   val ValueFlags: Set[String] =
-    Set("--port", "--host", "--opc-host", "--token", "--from", "--scenario", "--platform", "--out",
+    Set("--port", "--host", "--opc-host", "--root", "--token", "--from", "--scenario", "--platform", "--out",
         "--cm-layout", "--at", "--cell", "--protocol", "--register")
 
   /** The project argument: the first argument that is neither a flag nor the value of one

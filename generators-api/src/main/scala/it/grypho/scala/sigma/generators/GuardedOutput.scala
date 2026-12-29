@@ -1,10 +1,9 @@
 package it.grypho.scala.sigma.generators
 
-import it.grypho.scala.sigma.persistence.{AtomicFile, GeneratedArtifact, GenerationManifest, GenerationStore}
+import it.grypho.scala.sigma.persistence.{AtomicFile, GeneratedArtifact, GenerationManifest, GenerationStore, RealPath}
 
-import java.io.IOException
 import java.nio.charset.StandardCharsets
-import java.nio.file.{Files, InvalidPathException, LinkOption, Path}
+import java.nio.file.{Files, InvalidPathException, Path}
 
 /** A file that has changed since SIGMA wrote it (M39.2).
   *
@@ -101,14 +100,8 @@ object GuardedOutput:
     try
       val base = root.toAbsolutePath.normalize
       Option(base.resolve(rel).normalize)
-        .filter(p => p.startsWith(base) && p != base && followed(p).startsWith(followed(base)))
-    catch case _: InvalidPathException | _: IOException => None
-
-  /** `p` with every link resolved, as far as it exists. Throws when a link leads nowhere. */
-  private def followed(p: Path): Path =
-    Iterator.iterate(Option(p))(_.flatMap(x => Option(x.getParent))).takeWhile(_.isDefined).flatten
-      .find(Files.exists(_, LinkOption.NOFOLLOW_LINKS))
-      .fold(p)(there => there.toRealPath().resolve(there.relativize(p)).normalize)
+        .filter(p => p.startsWith(base) && p != base && RealPath.isUnder(p, base))
+    catch case _: InvalidPathException => None
 
   private def writeInside(
       outRoot: Path, files: Vector[GeneratedFile], folder: Option[Path], force: Boolean

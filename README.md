@@ -228,7 +228,8 @@ What a user must know:
 - Generated code goes to the project's `exports/<platform>/` unless `--out` says otherwise, and
   a file edited since SIGMA wrote it is not overwritten without `--force`.
 - Every command exits 0 on success and 1 on error, so it can sit in a pipeline.
-- `sigma ui` binds to `127.0.0.1`; widening it with `--host` should come with `--token`. Its
+- `sigma ui` binds to `127.0.0.1`. A wider `--host` needs `--insecure`, since the HMI is plain HTTP,
+  and then files are opened and written only under the folder holding the project (`--root`). Its
   simulation's OPC UA server, anonymous, stays on `127.0.0.1` unless `--opc-host` moves it.
 
 ## Planned features
