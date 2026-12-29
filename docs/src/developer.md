@@ -276,14 +276,20 @@ adding a defaulted parameter or moving a top-level definition to another file is
 
 **What is published** (SIGMA D_0007, SIGMA F_0163; SIGMA DesignNotes I.5): `sigma-signals` and `sigma-comm` under
 the GPL-3.0; `sigma-core`, `sigma-dsl`, `sigma-persistence`, `sigma-hmi-core` (both halves),
-`sigma-runtime`, `sigma-opc`, `sigma-hmi` and `sigma-testkit` under the AGPL-3.0;
+`sigma-runtime`, `sigma-opc`, `sigma-hmi`, `sigma-cli`, `sigma-examples` and `sigma-testkit` under the AGPL-3.0;
 `sigma-generators-api`, `-iec` and `-docs` under the AGPL-3.0 with the output exception, which
 their POM's licence names and quotes. Every GPL and AGPL module also carries the EPL-2.0
 linking permission (`EPL-EXCEPTION`, SIGMA D_0204), which its POM quotes, so it may be conveyed with
 Eclipse Milo. Each JAR carries its part's licence files under `META-INF/`, and `sigma.jar` the
 open part's under `META-INF/sigma/`; `LICENSE` at the root says which module is which.
-`sigma-cli` is not a library: it ships as the fat JAR attached to a release.
+The command line you run is the fat JAR attached to a release; `sigma-cli` is its classes, for a
+command line that adds platforms to it.
 
+**For a platform kept in another repository**, `sigma-examples` holds the reference projects, and
+`sigma-hmi`, `sigma-cli` and `sigma-examples` also publish their tests, as the JAR with the `tests`
+classifier (`"it.grypho.scala.sigma" %% "sigma-hmi" % "<version>" % Test classifier "tests"`). What a
+module needs only in its tests is not resolved with it, so name that yourself. The tests JARs carry
+no promise of binary compatibility: pin one version.
 
 **Talking to a controller without the model** (SIGMA F_0093): `sigma-comm` holds the OPC UA and
 Modbus TCP clients (`OpcClient`, `OpcValueSource`, `ModbusValueSource`) and depends on
@@ -302,7 +308,7 @@ version `sbt print version` shows; depend on it with
 sbt 1.x resolve with, reads `ivy2Local` only when told to: add `resolvers += Resolver.ivyLocal`
 (or `--repository ivy2Local` to scala-cli), or a local publish looks like a missing artifact
 (SIGMA §5.20). **`sbt checkPublishedSet`** runs `publishLocal` and then a guard that the local
-repository holds exactly the library set at that version, `sigma-hmi` with its browser bundle and each POM with its SCM, its URL and
+repository holds exactly the library set at that version, `sigma-hmi` with its browser bundle, the tests JARs `publishedTestsModules` lists and no other, and each POM with its SCM, its URL and
 the licence `build.sbt`'s `publishedModules` pins it to (`gpl`, `agpl`, `agpl-exception`,
 `commercial`), an exception module's POM quoting the output exception, every GPL and AGPL POM
 the EPL-2.0 linking permission — pushing nothing.

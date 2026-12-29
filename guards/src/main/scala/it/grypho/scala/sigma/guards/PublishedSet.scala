@@ -86,9 +86,26 @@ object PublishedSet:
         else Vector(s"$HmiModule's JAR has no $UiBundle: run `sbt buildUi` before publishing")
       finally zip.close()
 
+  /** How the published `modules` differ from `expected`, the ones that carry their tests' JAR too
+    * (D_0055), each with its licence in it. */
+  private def testsProblems(org: Path, version: String, modules: Set[String], expected: Set[String]): Vector[String] =
+    (modules ++ expected).toVector.sorted.flatMap { m =>
+      val jar = org.resolve(m).resolve(version).resolve("jars").resolve(s"$m-tests.jar")
+      (Files.exists(jar), expected(m)) match
+        case (false, true) => Vector(s"$m has no tests JAR")
+        case (true, false) => Vector(s"$m publishes a tests JAR, which build.sbt does not list")
+        case (true, true)  =>
+          val zip = new java.util.zip.ZipFile(jar.toFile)
+          try Option.when(Option(zip.getEntry("META-INF/LICENSE")).isEmpty)(s"$m's tests JAR has no META-INF/LICENSE").toVector
+          finally zip.close()
+        case _             => Vector.empty
+    }
+
   /** Every difference from the expected set, every POM lacking metadata, every licence other
-    * than its pin and an HMI without its browser bundle; empty when sound. `expected` maps each module to its licence code. */
-  def problems(repo: Path, organization: String, version: String, expected: Map[String, String]): Vector[String] =
+    * than its pin, an HMI without its browser bundle and every difference from `tests`, the modules
+    * that publish their tests' JAR; empty when sound. `expected` maps each module to its licence code. */
+  def problems(repo: Path, organization: String, version: String, expected: Map[String, String],
+               tests: Set[String] = Set.empty): Vector[String] =
     val found = published(repo, organization, version)
     val extra = (found -- expected.keySet).toVector.sorted.map(m => s"$m is published, and is no library")
     val absent = (expected.keySet -- found).toVector.sorted.map(m => s"$m is not published")
@@ -103,7 +120,8 @@ object PublishedSet:
       if (found intersect expected.keySet).contains(HmiModule) then
         bundleProblems(repo.resolve(organization).resolve(HmiModule).resolve(version))
       else Vector.empty
-    extra ++ absent ++ metadata ++ bundle
+    extra ++ absent ++ metadata ++ bundle ++
+      testsProblems(repo.resolve(organization), version, found intersect expected.keySet, tests)
 
   /** `module=code,module=code`, as `build.sbt` passes the pins, or each entry that does not read. */
   def parsePins(text: String): Either[Vector[String], Map[String, String]] =

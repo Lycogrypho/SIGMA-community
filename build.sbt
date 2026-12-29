@@ -323,8 +323,20 @@ lazy val agplExceptionLicence = Seq(
 lazy val OpenLicenceFiles = Seq("LICENSE", "COPYING", "COPYING.AGPL", "OUTPUT-EXCEPTION", "EPL-EXCEPTION", "NOTICE")
 
 
-/** The library set (SIGMA D_0007): every module a consumer may depend on, `cli` not among them, each
-  * with the licence `checkPublishedSet` pins it to (SIGMA F_0163): `gpl`, `agpl`, `agpl-exception` or
+/** Publishes the module's tests too, as its JAR with the `tests` classifier, for a project whose own tests
+  * build on their fixtures (D_0055). It carries the main JAR's licence files; it has no sources or
+  * Scaladoc JAR, and MiMa, which reads main JARs, does not check it. */
+lazy val publishedTests = Seq(
+  Test / packageBin / publishArtifact := true,
+  Test / packageBin / mappings ++=
+    licenceFiles((LocalRootProject / baseDirectory).value, "LICENSE", "COPYING.AGPL", "EPL-EXCEPTION")
+)
+
+/** The modules with [[publishedTests]]. `checkPublishedSet` requires the JAR of each and of no other. */
+lazy val publishedTestsModules = Seq("sigma-hmi_3", "sigma-cli_3", "sigma-examples_3")
+
+/** The library set (SIGMA D_0007): every module a consumer may depend on, each with the licence
+  * `checkPublishedSet` pins it to (SIGMA F_0163): `gpl`, `agpl`, `agpl-exception` or
   * `commercial`, the codes of the guard's `PublishedSet.Licences`. The pin restates what the
   * licence settings above write, so either drifting fails the check. */
 lazy val publishedModules = Seq(
@@ -341,7 +353,9 @@ lazy val publishedModules = Seq(
   "sigma-hmi-core_3"        -> "agpl",
   "sigma-hmi-core_sjs1_3"   -> "agpl",
   "sigma-opc_3"             -> "agpl",
-  "sigma-hmi_3"             -> "agpl")
+  "sigma-hmi_3"             -> "agpl",
+  "sigma-cli_3"             -> "agpl",
+  "sigma-examples_3"        -> "agpl")
 
 lazy val checkPublishedSetOnly = taskKey[Unit]("After publishLocal: exactly the library set, each POM complete")
 
@@ -461,7 +475,8 @@ lazy val root = project
     // SIGMA D_0007 — run after `publishLocal` (the `checkPublishedSet` alias does both).
     checkPublishedSetOnly := Def.taskDyn {
       val args = s" published-set ${(Path.userHome / ".ivy2" / "local").getAbsolutePath} ${organization.value} " +
-        s"${version.value} ${publishedModules.map { case (m, l) => s"$m=$l" }.mkString(",")}"
+        s"${version.value} ${publishedModules.map { case (m, l) => s"$m=$l" }.mkString(",")} " +
+        publishedTestsModules.mkString(",")
       (guards / Compile / run).toTask(args)
     }.value,
 
@@ -796,6 +811,7 @@ lazy val hmi = project
     // SIGMA D_0007 — a library: the browser editor's back end; its clients are `comm`'s (SIGMA F_0093).
     librarySettings,
     agplLicence,
+    publishedTests,
     name        := "sigma-hmi",
     description := "Embedded-web HMI panel (OPC UA client + HTTP/SSE bridge)",
     Compile / mainClass := Some("it.grypho.scala.sigma.hmi.HmiMain"),
@@ -861,10 +877,11 @@ lazy val cli = project
   .dependsOn(core, dsl, persistence, runtime, generatorsIec, generatorsDocs, hmi)
   .settings(
     commonSettings,
+    // It ships as the fat JAR attached to a release, and as a library for a command line that adds
+    // platforms to this one (D_0055).
+    librarySettings,
     agplLicence,
-    // SIGMA D_0007 — not a library: it ships as the fat JAR attached to a release, and
-    // nobody depends on a CLI's classes.
-    publish / skip   := true,
+    publishedTests,
     name             := "sigma-cli",
     description      := "Command-line interface for SIGMA",
     Compile / mainClass := Some("it.grypho.scala.sigma.cli.Main"),
@@ -929,9 +946,11 @@ lazy val examples = project
     cli % Test, testkit % Test)
   .settings(
     commonSettings,
-    // Reference projects and milestone exit tests: nothing a consumer would
-    // depend on, so never published (SIGMA F_0023).
-    publish / skip := true,
+    // Published with its tests, the milestone exit criteria, so that a platform kept in another
+    // repository is checked on the same reference projects (D_0055).
+    librarySettings,
+    agplLicence,
+    publishedTests,
     name        := "sigma-examples",
     description := "Reference SIGMA projects for DSL refinement and benchmarking"
   )

@@ -81,6 +81,25 @@ class PublishedSetSpec extends AnyFunSpec with Matchers with LoneElement:
     PublishedSet.problems(hmiRepo(Some(Seq("a.class"))), "it.grypho", "1.0", pins).loneElement should include("sbt buildUi")
     PublishedSet.problems(hmiRepo(None), "it.grypho", "1.0", pins).loneElement should include("has no JAR")
 
+  it("holds the tests JARs to the modules named, each with its licence (D_0055)"):
+    val pins = Map("a_3" -> "agpl", "b_3" -> "agpl")
+    val root = repo(("a_3", "1.0", full), ("b_3", "1.0", full))
+    def testsJar(m: String, entry: String): Unit =
+      val jars = Files.createDirectories(root.resolve("it.grypho").resolve(m).resolve("1.0").resolve("jars"))
+      val zip  = new java.util.zip.ZipOutputStream(Files.newOutputStream(jars.resolve(s"$m-tests.jar")))
+      try { zip.putNextEntry(new java.util.zip.ZipEntry(entry)); zip.closeEntry() }
+      finally zip.close()
+    def problems(tests: String*) = PublishedSet.problems(root, "it.grypho", "1.0", pins, tests.toSet)
+
+    problems() shouldBe empty
+    problems("a_3") shouldBe Vector("a_3 has no tests JAR")
+    testsJar("a_3", "META-INF/LICENSE")
+    problems("a_3") shouldBe empty
+    problems() shouldBe Vector("a_3 publishes a tests JAR, which build.sbt does not list")
+    testsJar("b_3", "B.class")
+    problems("a_3", "b_3") shouldBe Vector("b_3's tests JAR has no META-INF/LICENSE")
+    Guards.run(List("published-set", root.toString, "it.grypho", "1.0", "a_3=agpl,b_3=agpl", "a_3")).isLeft shouldBe true
+
   it("answers through the guards' entry point"):
     Guards.run(List("published-set", repo(("a_3", "1.0", full)).toString, "it.grypho", "1.0", "a_3=agpl")).isRight shouldBe true
     Guards.run(List("published-set", repo(("a_3", "1.0", full)).toString, "it.grypho", "1.0", "a_3")).isLeft shouldBe true

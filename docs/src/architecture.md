@@ -64,11 +64,13 @@ other. Nothing depends on `cli` or `hmi-frontend`.
 | `sigma-generators-docs` | the Markdown specification and the Scala DSL export | none | AGPL-3.0 with the output exception |
 | `sigma-opc` | the OPC UA server | Eclipse Milo (server), Netty | AGPL-3.0 |
 | `sigma-hmi` | the HMI server and the embedded browser bundle | none | AGPL-3.0 |
+| `sigma-cli` | the command line's classes, for one that adds platforms to it | `slf4j-nop` | AGPL-3.0 |
+| `sigma-testkit`, `sigma-examples` | the shared test fixtures; the reference projects | ScalaTest, in `sigma-testkit` | AGPL-3.0 |
 | `sigma.jar` | the command line, the REPL and every open module above, as one fat JAR | — | AGPL-3.0 |
 
 The split follows what a consumer must not resolve: a project that only authors and stores
 models takes the open, dependency-light set and never pulls in an OPC UA stack. The command line
-is an application, attached to a release rather than published as a library. Each JAR carries
+is run from the JAR attached to a release. Each JAR carries
 its part's licence files; the repository's `LICENSE` says which module is which. Every GPL and
 AGPL module carries a permission to be conveyed with EPL-2.0 libraries such as Eclipse Milo
 (`EPL-EXCEPTION`).

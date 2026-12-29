@@ -26,7 +26,7 @@ object Guards:
     "doc-links [open|pro]",
     "action-pins",
     "pages-paths",
-    "published-set <ivy-repo> <organization> <version> <module=licence,module=licence,...>",
+    "published-set <ivy-repo> <organization> <version> <module=licence,...> [<module with a tests JAR>,...]",
     "release-notes <version> <out.md>"
   ).mkString("usage: guards ", "\n       guards ", "")
 
@@ -80,15 +80,16 @@ object Guards:
 
 
     // SIGMA D_0007, SIGMA F_0163 — after `publishLocal`: exactly the library set, each POM with its metadata
-    // and its pinned licence.
-    case "published-set" :: repo :: organization :: version :: modules :: Nil =>
+    // and its pinned licence, and the tests JARs of the modules named last (D_0055).
+    case "published-set" :: repo :: organization :: version :: modules :: rest if rest.sizeIs <= 1 =>
+      val tests = rest.flatMap(_.split(',')).map(_.trim).filter(_.nonEmpty).toSet
       PublishedSet.parsePins(modules) match
         case Left(bad) => Left(s"checkPublishedSet: the pins do not read:\n  " + bad.mkString("\n  "))
         case Right(expected) =>
-          val found = PublishedSet.problems(Path.of(repo), organization, version, expected)
+          val found = PublishedSet.problems(Path.of(repo), organization, version, expected, tests)
           if found.nonEmpty then Left(s"checkPublishedSet: ${found.size} problem(s) in $repo:\n  " + found.mkString("\n  "))
           else Right(s"checkPublishedSet: exactly the ${expected.size} libraries at $version, each POM with its " +
-            "pinned licence, SCM and URL")
+            s"pinned licence, SCM and URL, and the tests JAR of ${tests.size}")
 
     // D_0005 — the changelog section a release tag publishes as its notes; none, no release.
     case "release-notes" :: version :: out :: Nil =>
