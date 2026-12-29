@@ -59,14 +59,10 @@ object Ui:
 
     val host    = optValue(args, "--host").getOrElse(OpcServerConfig.Loopback)
     val opcHost = optValue(args, "--opc-host").getOrElse(OpcServerConfig.Loopback)
-    // Always, token or not: the OPC UA server has no authentication to turn on (SIGMA F_0078).
-    if !OpcServerConfig.isLoopback(opcHost) then
-      println("[ui] WARNING: the simulation's OPC UA server is anonymous and unencrypted; bound")
-      println(s"[ui]          to $opcHost, anyone who reaches it can read and write the simulation.")
+    bindWarnings(host, opcHost).foreach(println)
 
-    // SIGMA F_0188 — before the JVM's first HttpServer, which reads it once.
-    requestTimeLimit(sys.props.get(HmiApi.MaxReqTimeProperty))
-      .foreach(v => sys.props.update(HmiApi.MaxReqTimeProperty, v))
+    // SIGMA F_0188 — before the JVM's first HttpServer, which reads the limits once.
+    HmiApi.limitRequests()
     val server = new HmiServer(project, sourcePath, folderPath, port, host = host, authToken = Some(token),
                                simOpcHost = opcHost)
     server.start()
@@ -133,16 +129,21 @@ object Ui:
     java.security.SecureRandom().nextBytes(bytes)
     java.util.Base64.getUrlEncoder.withoutPadding.encodeToString(bytes)
 
-  /** How long a request to the HMI may take to arrive, headers and body, before the server drops
-    * it (SIGMA F_0188): a slow client otherwise holds one of its threads for as long as it likes. The
-    * largest body, a 64 MiB P&ID image, arrives in it at some 4.5 Mbit/s. */
-  val RequestTimeSeconds: Int = 120
-
-  /** The value `sigma ui` sets
-    * [[it.grypho.scala.sigma.hmi.HmiApi.MaxReqTimeProperty HmiApi.MaxReqTimeProperty]] to, given its value now: none when
-    * already set, as `-D` on the command line does. */
-  private[cli] def requestTimeLimit(current: Option[String]): Option[String] =
-    Option.when(current.isEmpty)(RequestTimeSeconds.toString)
+  /** What `sigma ui` warns of when a server is bound beyond this machine.
+    *
+    * The HMI is plain HTTP (F_0026): its token, like the project, can be read on the way, and
+    * whoever holds it can write files wherever this account can. The OPC UA server has no
+    * authentication to turn on, so its warning does not depend on the token (SIGMA F_0078). */
+  private[cli] def bindWarnings(host: String, opcHost: String): Vector[String] =
+    val http = Vector(
+      s"[ui] WARNING: the HMI is plain HTTP; bound to $host, its token and the project cross the",
+      "[ui]          network unencrypted, and whoever reads the token can write any file this",
+      "[ui]          account can. An SSH tunnel to a loopback HMI avoids both.")
+    val opc = Vector(
+      "[ui] WARNING: the simulation's OPC UA server is anonymous and unencrypted; bound",
+      s"[ui]          to $opcHost, anyone who reaches it can read and write the simulation.")
+    (if OpcServerConfig.isLoopback(host) then Vector.empty else http) ++
+      (if OpcServerConfig.isLoopback(opcHost) then Vector.empty else opc)
 
   /** The HMI's port without `--port`. */
   private val DefaultPort: Int = 8080
@@ -171,7 +172,9 @@ object Ui:
        |  --port <n>        HTTP port for the HMI server (default: 8080)
        |  --create          the folder has no <foldername>.json: create an empty one
        |  --from <file>     …or adopt this file as the project (copied; XML converted)
-       |  --host <addr>     Bind address (default: 127.0.0.1, loopback only).
+       |  --host <addr>     Bind address (default: 127.0.0.1, loopback only). The HMI is
+       |                    plain HTTP: on a wider one the token and the project cross
+       |                    the network unencrypted. Prefer an SSH tunnel.
        |  --token <value>   The token the data/mutation endpoints require. Without it,
        |                    SIGMA_TOKEN is read, and without that a token is generated
        |                    for the session; either way one is always required.

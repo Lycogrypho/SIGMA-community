@@ -367,20 +367,13 @@ final class HmiApi(
         case e: HttpSupport.BodyTooLarge =>
           HttpSupport.respondThrowable(exchange, 413, e)
         case NonFatal(e) =>
-          logFailure(exchange, e)
+          HttpSupport.logFailure(exchange, e)
           trySend(exchange, 500)
         case fatal: Throwable =>
-          logFailure(exchange, fatal)
+          HttpSupport.logFailure(exchange, fatal)
           trySend(exchange, 500)
           try exchange.close() catch case _: Throwable => ()
           throw fatal
-
-  private def logFailure(exchange: HttpExchange, t: Throwable): Unit =
-    System.err.println(
-      s"[sigma-hmi] ${exchange.getRequestMethod} ${exchange.getRequestURI} " +
-        s"failed: ${t.getClass.getName}: ${t.getMessage}"
-    )
-    t.printStackTrace()
 
   /** Best-effort status-only response. The catch stays narrow deliberately: by
     * this point the headers may already be committed, and a failure here is
@@ -478,9 +471,39 @@ object HmiApi:
 
   /** The JDK's limit on how long a request may take to arrive, in seconds (SIGMA F_0188). It is read
     * once per JVM, when the first `HttpServer` is made, and applies to every server in the JVM,
-    * so this library never sets it: the `sigma ui` application does. A request with no body is
-    * complete when its headers are, so the limit never cuts an `/api/events` stream. */
+    * so this library never sets it by itself: an application does, with [[limitRequests]]. A
+    * request with no body is complete when its headers are, so the limit never cuts an
+    * `/api/events` stream. */
   val MaxReqTimeProperty: String = "sun.net.httpserver.maxReqTime"
+
+  /** The JDK's limit on how many connections one server holds open, idle ones included; it closes
+    * another as soon as it is accepted (F_0026). Read when [[MaxReqTimeProperty]] is, and unlimited
+    * unless set. */
+  val MaxConnectionsProperty: String = "jdk.httpserver.maxConnections"
+
+  /** How long a request may take to arrive, headers and body, before the server drops it
+    * (SIGMA F_0188): a slow client otherwise holds one of its threads for as long as it likes. The
+    * largest body, a 64 MiB P&ID image, arrives in it at some 4.5 Mbit/s. */
+  val RequestTimeSeconds: Int = 120
+
+  /** How many connections the server holds open (F_0026): a browser opens some six, and beyond the
+    * [[MaxStreams]] + [[RequestThreads]] being served the others wait for a thread. */
+  val MaxConnections: Int = 256
+
+  /** Set the JVM's limits on requests, [[RequestTimeSeconds]] and [[MaxConnections]], leaving one that
+    * is already set, as `-D` on the command line does (F_0026).
+    *
+    * For an application to call before the JVM's first `HttpServer`, which reads them once for every
+    * server in it. `sigma ui` and [[HmiMain]] do. */
+  def limitRequests(): Unit =
+    requestLimits(sys.props.get).foreach((name, value) => sys.props.update(name, value))   // get-ok: Map.get as the lookup
+
+  /** The properties [[limitRequests]] sets, given what is set now. */
+  private[hmi] def requestLimits(current: String => Option[String]): Vector[(String, String)] =
+    Vector(
+      MaxReqTimeProperty     -> RequestTimeSeconds.toString,
+      MaxConnectionsProperty -> MaxConnections.toString
+    ).filter((name, _) => current(name).isEmpty)
 
   /** A pool of at most `threads` threads, which end after a minute idle; a request beyond them
     * waits for one. */

@@ -91,12 +91,18 @@ private[hmi] object HttpSupport:
       case b: BodyTooLarge => (413, b.getMessage)
       case b: BadBody      => (400, b.getMessage)
       case _ =>
-        System.err.println(s"[sigma-hmi] ${exchange.getRequestMethod} ${exchange.getRequestURI} " +
-          s"failed: ${t.getClass.getName}: ${t.getMessage}")
-        t.printStackTrace()
+        logFailure(exchange, t)
         (status, InternalErrorMessage)
     try respondJson(exchange, code, errorJson(message))
     catch case _: Exception => ()
+
+  /** Log a request that failed inside the server, with its trace. The path only, still encoded
+    * (F_0026): the query can carry the token (`/?token=`), and a decoded path could hold a line
+    * break that forges a line of the log. */
+  def logFailure(exchange: HttpExchange, t: Throwable): Unit =
+    System.err.println(s"[sigma-hmi] ${exchange.getRequestMethod} ${exchange.getRequestURI.getRawPath} " +
+      s"failed: ${t.getClass.getName}: ${t.getMessage}")
+    t.printStackTrace()
 
   /** The request's query, decoded once (F_0020). `URI.getQuery` is decoded already: given to
     * [[parseQuery]] it was decoded twice, which cut a value at its `&`, made its `+` a space and

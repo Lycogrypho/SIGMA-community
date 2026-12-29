@@ -19,12 +19,21 @@ class UiTokenSpec extends AnyFunSpec with Matchers:
     val buf = new ByteArrayOutputStream()
     Console.withOut(new PrintStream(buf, true, StandardCharsets.UTF_8))(Main.run(args.toArray))
 
-  // SIGMA F_0188 — the JDK reads it once per JVM; the hmi library never sets it, `sigma ui` does,
-  // unless the command line already has (`-Dsun.net.httpserver.maxReqTime=…`).
-  describe("Ui.requestTimeLimit"):
-    it("limits a request's arrival to 120 s, unless the property is already set"):
-      Ui.requestTimeLimit(None) shouldBe Some("120")
-      Ui.requestTimeLimit(Some("5")) shouldBe None
+  // F_0026 — a widened --host said nothing of the token crossing the network in clear.
+  describe("Ui.bindWarnings"):
+    it("is silent while both servers are on loopback"):
+      Ui.bindWarnings("127.0.0.1", "localhost") shouldBe empty
+
+    it("warns of the HMI, naming the address, when --host is widened"):
+      val text = Ui.bindWarnings("0.0.0.0", "127.0.0.1").mkString("\n")
+      text should include("plain HTTP; bound to 0.0.0.0")
+      text should include("SSH tunnel")
+      text should not include "OPC UA"
+
+    it("warns of the simulation's server alone when only --opc-host is"):
+      val text = Ui.bindWarnings("127.0.0.1", "192.168.1.5").mkString("\n")
+      text should include("to 192.168.1.5, anyone who reaches it")
+      text should not include "plain HTTP"
 
   describe("Ui.tokenArg"):
 

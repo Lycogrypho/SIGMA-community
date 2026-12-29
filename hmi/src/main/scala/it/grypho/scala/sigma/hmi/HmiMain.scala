@@ -28,6 +28,7 @@ object HmiMain:
             println(s"ERROR: $err")
             sys.exit(1)
 
+    HmiApi.limitRequests()   // before the JVM's first HttpServer, which reads the limits once
     val server = new HmiServer(project, projectFile, port = port)
     server.start()
     println(s"SIGMA HMI listening on ${server.url}")

@@ -52,7 +52,10 @@ A guided session in the HMI is the [tutorial](tutorial.md), SIGMA §9; the `sigm
   since another account on the machine could otherwise save and export wherever a request says.
   `HmiApi` refuses a non-loopback `host` without a token. A token is never empty: `sigma ui`
   refuses a blank `--token` or `SIGMA_TOKEN` with exit 1, `HmiApi` refuses a blank one at
-  construction, and an empty token in a request is never admitted (SIGMA F_0133). Independently of the token, a request from another
+  construction, and an empty token in a request is never admitted (SIGMA F_0133). The HMI is plain
+  HTTP: on a widened bind the token and the project cross the network unencrypted, so `sigma ui`
+  warns each time, and an SSH tunnel to a loopback HMI is the way to reach it from another
+  machine ([tutorial](tutorial.md)). Independently of the token, a request from another
   site, or one that reached a loopback-bound server under a foreign host name, is refused with
   403.
 - **The OPC UA server is anonymous and unencrypted, so it binds to loopback by default.**
@@ -296,9 +299,12 @@ neither, carrying no data.
   `-Dsun.net.httpserver.maxReqTime=<seconds>`. The live stream is not affected, as a request
   with no body is complete when its headers are. Requests are handled on at most 64 threads,
   16 of them for the live streams. A request beyond them waits, so a slow client can no
-  longer take a thread for as long as it likes. The `sigma-hmi` library sets neither limit:
-  the JDK reads the property once for every server in the JVM, so an embedding application
-  decides it.
+  longer take a thread for as long as it likes. At most 256 connections stay open, idle ones
+  included; another is closed at once (`-Djdk.httpserver.maxConnections=<n>` changes it). The JDK
+  reads both properties once for every server in the JVM, so `HmiApi` sets neither by itself: an
+  embedding application calls `HmiApi.limitRequests()` before its first server, or sets its own.
+- A request that fails inside the server is logged with its path and never its query, which can
+  carry the token.
 - Every response, the shell's included, forbids framing (`X-Frame-Options: DENY`,
   `frame-ancestors 'none'`), so another site cannot frame the HMI and click through it. Its
   `Content-Security-Policy` admits only this server's own scripts; inline styles are allowed.

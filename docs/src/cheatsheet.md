@@ -375,7 +375,7 @@ Render every finding with `ValidationError.message`, the one formatter; never ma
 | `smoke-check` | `--port <n>` | 4840 (OPC UA), 502 (Modbus) | 0–65535, else exit 1 |
 | `smoke-check` | `--register <n>` | none: Modbus reads register 0 only | 0–65534, else exit 1; writes registers *n*, *n*+1 and puts them back |
 | `ui` | `--port <n>` | 8080 | 0–65535, else exit 1 before serving |
-| `ui` | `--host <addr>` | `127.0.0.1` | non-loopback without `--token` warns |
+| `ui` | `--host <addr>` | `127.0.0.1` | non-loopback always warns: plain HTTP, the token included |
 | `ui` | `--token <value>` | none | a browser opens `/?token=<value>` once and keeps a cookie; a script sends `X-Sigma-Token` |
 | `ui` | `--opc-host <addr>` | `127.0.0.1` | the simulation's OPC UA bind; anonymous, `--token` does not cover it; non-loopback always warns |
 

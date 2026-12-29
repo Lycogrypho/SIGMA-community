@@ -511,7 +511,17 @@ To bind to all interfaces (e.g. on a lab LAN):
 SIGMA_TOKEN=s3cret java -jar sigma.jar ui ~/projects/ColdStore --host 0.0.0.0
 ```
 
-`sigma ui` then prints `http://<host>:8080/?token=s3cret`.
+`sigma ui` then prints `http://<host>:8080/?token=s3cret`, and a warning: the HMI is plain HTTP, so
+the token and the project cross the network unencrypted, and whoever reads the token can write any
+file your account can. To reach the HMI from another machine without that, leave it on loopback and
+open an SSH tunnel from the other machine:
+
+```sh
+ssh -L 8080:127.0.0.1:8080 user@machine-running-sigma
+```
+
+Then open the printed `http://127.0.0.1:8080/?token=…` URL there. Keep the port the same at both
+ends.
 
 The simulation's OPC UA server stays on loopback: `--host` does not move it. For a SCADA on another
 machine, add `--opc-host 0.0.0.0` (or the one interface it should listen on). That server is
