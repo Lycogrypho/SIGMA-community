@@ -1009,6 +1009,8 @@ lazy val docs = project
     mdocExtraArguments := Seq("--clean-target"),
     mdocVariables := Map(
       "VERSION"       -> version.value,
+      // The version a reader can depend on: between releases `version` is a snapshot, on no repository.
+      "RELEASE"       -> (if (isVersionStable.value) version.value else previousStableVersion.value.getOrElse(version.value)),
       "SCALA_VERSION" -> scalaVersion.value
     )
   )

@@ -19,7 +19,8 @@ on ISA-88 and the PackML state model, and generates IEC 61131-3 code, the SCADA'
 controller and its own simulation from it, as a Scala library with a command line and a browser
 editor. Its vocabulary is that of the ANSI/ISA-88 and ISA-95 standards and of OMAC's PackML.
 
-No release is published yet; SIGMA is built from source (see [Installation](#installation)).
+The libraries are on Maven Central, and the command line comes with each
+[release](https://github.com/Lycogrypho/SIGMA-community/releases) (see [Installation](#installation)).
 
 ## A first look
 
@@ -133,14 +134,16 @@ By domain ([features](https://lycogrypho.github.io/SIGMA-community/features.html
 
 ## Installation
 
-SIGMA needs **JDK 17 or later**. Until the first release it is built from a checkout:
+SIGMA needs **JDK 17 or later**. The command line, with the browser HMI embedded, is the JAR attached to each
+[release](https://github.com/Lycogrypho/SIGMA-community/releases):
 
 ```sh
-sbt dist                          # the command line, with the browser HMI embedded
-java -jar cli/target/sigma.jar help                  # the open platforms
+java -jar sigma-<version>.jar help                   # the open platforms
 ```
 
-As a library, after `sbt publishLocal` (which prints the version it publishes):
+From a checkout, `sbt dist` builds the same as `cli/target/sigma.jar`.
+
+As a library, from Maven Central:
 
 ```scala
 // Authoring, validating and storing projects: the open part, no OPC UA stack.
@@ -149,10 +152,9 @@ libraryDependencies += "it.grypho.scala.sigma" %% "sigma-dsl"            % "<ver
 libraryDependencies += "it.grypho.scala.sigma" %% "sigma-generators-iec" % "<version>"
 ```
 
-`sigma-dsl` brings `sigma-core` and `sigma-persistence` with it. Resolving from the local
-repository needs `resolvers += Resolver.ivyLocal`; the
+`sigma-dsl` brings `sigma-core` and `sigma-persistence` with it. The
 [developer guide](https://lycogrypho.github.io/SIGMA-community/developer.html#using-sigma-as-a-library)
-explains, and lists every artifact with its licence.
+lists every artifact with its licence, and says how to use a build of your own.
 
 ## First steps in code
 

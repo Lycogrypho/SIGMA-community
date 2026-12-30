@@ -25,13 +25,13 @@ to build from source. Nothing else: the browser HMI is embedded in the command-l
 | the `sigma` JAR | all of the above, with the command line and the browser HMI | use SIGMA without writing Scala |
 
 All are AGPL-3.0 except `sigma-comm`, which is GPL-3.0; see [Architecture](architecture.md) for
-every artifact and its licence. No release is published yet: `sbt publishLocal`
-in a checkout puts version `@VERSION@` in the local Ivy repository, and the
-[developer guide](developer.md) says how to resolve it.
+every artifact and its licence. The libraries are on Maven Central. The `sigma` JAR is attached to
+each [release](https://github.com/Lycogrypho/SIGMA-community/releases), as `sigma-@RELEASE@.jar`. To use
+a build of your own, see the [developer guide](developer.md).
 
 ```scala
-libraryDependencies += "it.grypho.scala.sigma" %% "sigma-dsl"            % "@VERSION@"
-libraryDependencies += "it.grypho.scala.sigma" %% "sigma-generators-iec" % "@VERSION@"
+libraryDependencies += "it.grypho.scala.sigma" %% "sigma-dsl"            % "@RELEASE@"
+libraryDependencies += "it.grypho.scala.sigma" %% "sigma-generators-iec" % "@RELEASE@"
 ```
 
 ## Imports

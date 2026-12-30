@@ -133,7 +133,7 @@ sigma smoke-check --protocol modbus --host <plc-host> --port 502
 
 ### OPC UA path — OpcValueSource
 
-The Scala below needs the `sigma-comm` library (`"it.grypho.scala.sigma" %% "sigma-comm" % "@VERSION@"`),
+The Scala below needs the `sigma-comm` library (`"it.grypho.scala.sigma" %% "sigma-comm" % "@RELEASE@"`),
 which brings `sigma-signals` with it; see "Using SIGMA as a library" in the developer guide.
 
 Use the variables `globals.st` declares (Step 2) and the OPC UA browse tree to build the mapping.

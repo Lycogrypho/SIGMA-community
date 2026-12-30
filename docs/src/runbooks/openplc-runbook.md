@@ -87,7 +87,7 @@ UA NodeIds on the PLC.  Use the variables `globals.st` declares (Step 2) and the
 tree from Step 4 to build the mapping.
 
 Example (Scala, in your integration entry point). It needs the `sigma-comm` library
-(`"it.grypho.scala.sigma" %% "sigma-comm" % "@VERSION@"`), which brings `sigma-signals` with it;
+(`"it.grypho.scala.sigma" %% "sigma-comm" % "@RELEASE@"`), which brings `sigma-signals` with it;
 see "Using SIGMA as a library" in the developer guide:
 
 ```scala mdoc:compile-only

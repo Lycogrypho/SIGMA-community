@@ -264,10 +264,9 @@ with `fetch-depth: 0`, or it sees no tags.
 
 **Binary compatibility** (SIGMA F_0019). The library modules (listed under *Using SIGMA as a
 library*) declare `versionScheme := early-semver`, and `sbt mimaReportBinaryIssues` — a CI
-step — checks them against the previous `X.Y.Z` release, which sbt-dynver reads from the tags; nobody edits a baseline. Before the first
-release there is nothing to compare and the step says so. Two consequences: **a release
+step — checks them against the previous `X.Y.Z` release, which sbt-dynver reads from the tags; nobody edits a baseline. Two consequences: **a release
 tag must be published** (SIGMA D_0007), because MiMa downloads the previous release and fails
-when it cannot; and a reported break decides the next number — a minor bump under
+when it cannot, so a tag whose release run failed is deleted before the next push; and a reported break decides the next number — a minor bump under
 early-semver — rather than a filter. `mimaBinaryIssueFilters` is empty; an entry needs a
 comment saying why the break is intended. The Scala 3 traps (METHODOLOGY §12.2) apply:
 adding a defaulted parameter or moving a top-level definition to another file is a break.
@@ -294,13 +293,15 @@ no promise of binary compatibility: pin one version.
 **Talking to a controller without the model** (SIGMA F_0093): `sigma-comm` holds the OPC UA and
 Modbus TCP clients (`OpcClient`, `OpcValueSource`, `ModbusValueSource`) and depends on
 `sigma-signals` alone — the `ValueSource` port and the Modbus wire types, which `core.behavior`
-re-exports. `sbt signals/publishLocal comm/publishLocal` builds the two by themselves; AIACE's
-controller application depends on them this way until SIGMA's first release. `OpcClient` takes
+re-exports. `sbt signals/publishLocal comm/publishLocal` builds the two by themselves. `OpcClient` takes
 an `OpcSecurity` with no default (SIGMA F_0094): the certificate handling, trust list and identities
 are `comm`'s, the secrets the caller's; `sigma-opc` depends on `sigma-comm` for the one PKI
 directory layout its server's optional security shares. The libraries log through the SLF4J API
 and bring no backend (SIGMA F_0103: j2mod's `slf4j-reload4j` is excluded): an application adds the one
 it wants, and `sigma-cli` adds `slf4j-nop`.
+
+**From Maven Central**, the latest release is `@RELEASE@`:
+`"it.grypho.scala.sigma" %% "sigma-hmi" % "@RELEASE@"`.
 
 **From a checkout**, `sbt publishLocal` puts every library in `~/.ivy2/local`, at the
 version `sbt print version` shows; depend on it with
@@ -312,8 +313,6 @@ repository holds exactly the library set at that version, `sigma-hmi` with its b
 the licence `build.sbt`'s `publishedModules` pins it to (`gpl`, `agpl`, `agpl-exception`,
 `commercial`), an exception module's POM quoting the output exception, every GPL and AGPL POM
 the EPL-2.0 linking permission — pushing nothing.
-
-No release is published yet: build the libraries from a checkout, as above.
 
 ---
 
