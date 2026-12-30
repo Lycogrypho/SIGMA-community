@@ -59,6 +59,11 @@ ThisBuild / dependencyOverrides ++= Seq(
   "netty-resolver", "netty-transport", "netty-transport-native-unix-common"
 ).map("io.netty" % _ % nettyVersion)
 
+// F_0059 — Scaladoc 3.9.0 runs with jsoup 1.22.2 and mdoc 2.9.2 with 1.15.4, both with advisories that
+// 1.23.2 fixes. Every module has a Scaladoc, so it is here; no published module depends on a jsoup.
+// Drop it once both ask for 1.23.2 or later: an override also holds a version back.
+ThisBuild / dependencyOverrides += "org.jsoup" % "jsoup" % "1.23.2"
+
 // ── Scaladoc metadata (applies to every module's `sbt doc`) ───────────────────
 // sbt's lintUnused check doesn't follow ThisBuild-scoped doc settings into
 // individual module doc tasks; suppress the spurious warning explicitly.
@@ -581,8 +586,7 @@ lazy val signals = project
   )
 
 // SIGMA F_0093 — the OPC UA and Modbus TCP clients, usable without the model: AIACE's controller
-// application depends on it. `signals` only; `comm/publishLocal` must build alone, because
-// AIACE's CI publishes it from a pinned commit until SIGMA's first release.
+// application depends on it, from Maven Central since 1.0.0. `signals` only: it must not bring the model.
 lazy val comm = project
   .in(file("comm"))
   .dependsOn(signals)
@@ -998,6 +1002,9 @@ lazy val docs = project
     commonSettings,
     name           := "sigma-docs",
     publish / skip := true,
+    // F_0059 — mdoc's preview server. mdoc 2.10.0, the latest on 2026-12-30, still asks for
+    // 2.2.30.Final, whose advisories 2.2.41.Final fixes. Drop it once mdoc asks for that or later.
+    dependencyOverrides += "io.undertow" % "undertow-core" % "2.2.41.Final",
     Compile / unmanagedSourceDirectories   := Seq(baseDirectory.value / "helper"),
     Compile / unmanagedResourceDirectories := Seq.empty,
     Test / unmanagedSourceDirectories      := Seq.empty,
