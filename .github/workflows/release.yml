@@ -55,11 +55,16 @@ jobs:
     # Everything that can fail runs before the publish step: a release on Maven Central cannot be
     # withdrawn or replaced. `dist` also leaves the browser bundle in hmi's resources, which git
     # ignores and sigma-hmi is published with; checkPublishedSet fails if it is not in the JAR.
+    #
+    # -mem: sbt's launcher takes 1 GB when nothing says otherwise, and one JVM runs the suite, the
+    # guards and every library's Scaladoc here. At 1 GB a Scaladoc ran out of heap on this runner.
+    # Given 4 GB, the step used up to 3.3 GB, measured without the frontend render tests (F_0058).
     - name: Tests, guards and the set to publish
-      run: sbt -batch dist ci checkPublishedSet
+      run: sbt -mem 4096 -batch dist ci checkPublishedSet
 
+    # The same heap: this JVM packages the Scaladoc of every library too.
     - name: Publish to Maven Central
-      run: sbt -batch ci-release
+      run: sbt -mem 4096 -batch ci-release
       env:
         # PGP_SECRET: the armored private key in base64; PGP_PASSPHRASE: its passphrase.
         # SONATYPE_*: the Central Portal's user token pair, not its login.
