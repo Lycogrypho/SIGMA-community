@@ -3,7 +3,7 @@ package it.grypho.scala.sigma.hmi
 import it.grypho.scala.sigma.comm.{OpcClient, OpcSecurity}
 
 import it.grypho.scala.sigma.core.behavior.*
-import it.grypho.scala.sigma.opc.SigmaNamespace
+import it.grypho.scala.sigma.opc.{OpcServer, SigmaNamespace}
 import it.grypho.scala.sigma.persistence.SigmaProject
 import it.grypho.scala.sigma.runtime.PhaseState
 import org.eclipse.milo.opcua.stack.core.types.builtin.NodeId
@@ -27,9 +27,7 @@ class SimMultiUnitSpec extends AnyFunSpec with Matchers:
     Vector(phased("U-01", "fill"), phased("U-02", "drain")))))
 
   /** A free port for the simulation's server, which must be known before it binds. */
-  private def freePort(): Int =
-    val s = new java.net.ServerSocket(0)
-    try s.getLocalPort finally s.close()
+  private def freePort(): Int = OpcServer.freePort()
 
   private def withSimulation[A](f: (OpcClient, Int) => A): A = withRun((_, c, ns) => f(c, ns))
 

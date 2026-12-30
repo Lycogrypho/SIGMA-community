@@ -3,6 +3,7 @@ package it.grypho.scala.sigma.hmi
 import it.grypho.scala.sigma.comm.OpcClient
 
 import it.grypho.scala.sigma.hmi.project.TestProjectFixture
+import it.grypho.scala.sigma.opc.OpcServer
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.funspec.AnyFunSpec
 
@@ -18,12 +19,9 @@ import java.net.http.{HttpClient, HttpRequest, HttpResponse}
   */
 class SimApiSpec extends AnyFunSpec with BeforeAndAfterAll:
 
-  // port = 0 for HTTP, read back after start; the in-process OPC server is given a port the
-  // OS has just handed out, because its client connects to the URL (SIGMA CLAUDE.md §2).
-  private def freePort(): Int =
-    val s = new java.net.ServerSocket(0)
-    try s.getLocalPort finally s.close()
-  private val opcPort = freePort()
+  // port = 0 for HTTP, read back after start; the in-process OPC server is given a free port,
+  // because its client connects to the URL (SIGMA CLAUDE.md §2).
+  private val opcPort = OpcServer.freePort()
   private val server = new HmiServer(
     TestProjectFixture.project,
     None,

@@ -146,8 +146,7 @@ object BrowserPorts:
     * with another server. The browser never connects to it, so the blocked list does
     * not apply. */
   private def freeSimEndpoint(): String =
-    val s = new java.net.ServerSocket(0)
-    try s"opc.tcp://127.0.0.1:${s.getLocalPort}/sigma" finally s.close()
+    s"opc.tcp://127.0.0.1:${it.grypho.scala.sigma.opc.OpcServer.freePort()}/sigma"
 
   /** Seam for [[BrowserPortsSpec]]: the same search with the "is this port
     * blocked" question and the attempt budget supplied by the caller, so the

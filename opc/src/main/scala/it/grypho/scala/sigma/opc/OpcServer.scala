@@ -66,16 +66,11 @@ final class OpcServer private[opc] (
     * Resolving per instance is also what lets one shared `port = 0` config give
     * every server it constructs a port of its own.
     *
-    * The probe socket is opened and closed to learn the number, so there is a
-    * short window in which another process could take it.  That is inherent to
-    * every "find a free port" scheme short of handing the bound socket straight
-    * to the server, and Milo's transport does not accept a pre-bound channel.
+    * The port is only looked at here, and bound by [[start]]: Milo's transport does not accept a
+    * socket already bound. Another program could take it in between, which
+    * `OpcServer.freePort` makes unlikely.
     */
-  val boundPort: Int =
-    if config.port != 0 then config.port
-    else
-      val probe = new java.net.ServerSocket(0)
-      try probe.getLocalPort finally probe.close()
+  val boundPort: Int = if config.port != 0 then config.port else OpcServer.freePort()
 
   /** Where a client on this machine connects: the bind address, loopback for a wildcard. */
   def endpointUrl: String = config.endpointUrl(boundPort)
@@ -308,6 +303,32 @@ object OpcServer:
   /** Upper bound on the post-shutdown wait for the listening socket to be released. */
   val PortReleaseTimeoutMs: Long = 3000L
   private val PortReleasePollMs: Long = 20L
+
+  /** The ports [[freePort]] chooses from: 10000 to 32767. */
+  private val FirstFreePort: Int = 10000
+  private val FreePorts: Int     = 22768
+
+  /** How many [[freePort]] tries before it asks the system. */
+  private val FreePortTries: Int = 500
+
+  /** From a random start, so that two programs seldom try the same port. */
+  private val nextFreePort = new java.util.concurrent.atomic.AtomicInteger(scala.util.Random.nextInt(FreePorts))
+
+  /** A port nothing is bound to now, for a server that binds it later; never the same twice in a row.
+    *
+    * Not the system's own choice, `ServerSocket(0)`: the system soon gives a port it has just given
+    * to the next program that asks, or to an outgoing connection, and a server that had not bound it
+    * yet lost it (F_0057). These are below the range Linux and macOS choose from. Windows can be set to
+    * choose from all of them, but takes them in order, far from here most of the time. */
+  private[sigma] def freePort(): Int =
+    def isFree(port: Int): Boolean =
+      try { new java.net.ServerSocket(port).close(); true }
+      catch case _: java.io.IOException => false
+    Iterator.continually(FirstFreePort + Math.floorMod(nextFreePort.getAndIncrement(), FreePorts))
+      .take(FreePortTries).find(isFree).getOrElse {
+        val probe = new java.net.ServerSocket(0)
+        try probe.getLocalPort finally probe.close()
+      }
 
   /** `Bad_ConfigurationError`, by its fixed OPC UA value: Milo's `StatusCodes` inherits it from a
     * package-private class Scala cannot reach. */

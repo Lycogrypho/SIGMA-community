@@ -280,8 +280,7 @@ class SseStreamSpec extends AnyFunSpec with Matchers:
       val fill   = Phase("fill", Map.empty, Vector.empty, Vector.empty)
       val phased = SigmaProject(cells = Vector(ProcessCell("TestCell", "Test", Vector(
         unit.copy(phases = Phases(PhaseModelKind.StateMachine, Vector(fill)))))))
-      val probe  = new java.net.ServerSocket(0)
-      val opcPort = try probe.getLocalPort finally probe.close()
+      val opcPort = OpcServer.freePort()
       val hmi = new HmiServer(phased, None, port = 0, simOpcEndpoint = s"opc.tcp://127.0.0.1:$opcPort/sigma")
       hmi.start()
       try

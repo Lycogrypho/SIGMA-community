@@ -69,7 +69,7 @@ object AcFaceplateSpec:
 
   /** The controllers of [[project]]'s unit after one paused step of a real [[SimController]]. */
   def scanned(): Vector[it.grypho.scala.sigma.hmicore.SimAcNode] =
-    val port = { val s = new java.net.ServerSocket(0); try s.getLocalPort finally s.close() }
+    val port = it.grypho.scala.sigma.opc.OpcServer.freePort()
     val sim  = new SimController(OpcTestClient(s"opc.tcp://127.0.0.1:$port/sigma"), () => project)
     sim.start("Plant", "U-01", "run") match
       case Right(()) => ()

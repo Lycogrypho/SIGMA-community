@@ -87,6 +87,15 @@ class OpcServerSpec extends AnyFunSpec with Matchers:
       val servers = (1 to 5).map(_ => new OpcServer(shared))
       servers.map(_.boundPort).distinct should have size servers.size
 
+    // F_0057 — the system's own choice went to another test before the server bound it.
+    it("chooses a port the system does not hand out by itself, and passes over a taken one"):
+      val ports = Vector.fill(20)(new OpcServer(OpcServerConfig(port = 0, serverName = "sigma-range")).boundPort)
+      all(ports) should (be >= 10000 and be < 32768)
+      val next  = ports.last + 1
+      val taken = scala.util.Try(new java.net.ServerSocket(next))
+      try new OpcServer(OpcServerConfig(port = 0, serverName = "sigma-range")).boundPort should not be next
+      finally taken.foreach(_.close())
+
     // This is the SIGMA §1.11 failure reproduced deliberately: rebinding one port in
     // quick succession is exactly what AddressSpaceSpec did once per test.
     // The port must be fixed for the test to mean anything, but it is obtained

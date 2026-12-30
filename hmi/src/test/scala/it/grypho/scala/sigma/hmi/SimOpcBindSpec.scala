@@ -1,6 +1,7 @@
 package it.grypho.scala.sigma.hmi
 
 import it.grypho.scala.sigma.hmi.project.TestProjectFixture
+import it.grypho.scala.sigma.opc.OpcServer
 import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -63,9 +64,7 @@ class SimOpcBindSpec extends AnyFunSpec with Matchers:
       try body finally server.sim.stop()
     finally server.stop()
 
-  private def freePort(): Int =
-    val probe = new java.net.ServerSocket(0)
-    try probe.getLocalPort finally probe.close()
+  private def freePort(): Int = OpcServer.freePort()
 
   /** An IPv4 address of this machine other than loopback, if it has one that is up. */
   private def siteAddress: Option[String] =

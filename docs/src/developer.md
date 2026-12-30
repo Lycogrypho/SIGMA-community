@@ -591,7 +591,9 @@ clock by exactly its period, so runs are reproducible. Timers advance only on
 tick-driven steps — an operator command must not inflate a timer.
 
 **Never hard-code a TCP port in a test (SIGMA §5.17).** Bind `port = 0` and read the
-port back (`OpcServer.boundPort`, `HmiServer.boundPort`). The dynamic port range
+port back (`OpcServer.boundPort`, `HmiServer.boundPort`). A server that must know its port before
+it binds takes `OpcServer.freePort()`, never a closed `ServerSocket(0)`, whose port the system
+soon gives to another test. The dynamic port range
 on Windows covers the entire space, so any literal you pick can already be in
 use by an outbound socket — this produced a flaky suite that failed on a
 different test each run.

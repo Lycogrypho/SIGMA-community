@@ -32,9 +32,7 @@ class SmokeCheckSpec extends AnyFunSpec with Matchers:
     val code = Console.withOut(new PrintStream(buf, true, StandardCharsets.UTF_8))(Main.run(args.toArray))
     (code, buf.toString(StandardCharsets.UTF_8))
 
-  private def freePort(): Int =
-    val probe = new java.net.ServerSocket(0)
-    try probe.getLocalPort finally probe.close()
+  private def freePort(): Int = OpcServer.freePort()
 
   // 12.5f is 0x41480000: two registers, high word first, as ModbusValueSource reads them.
   private val Original = Vector(0x4148, 0x0000, 0x1111, 0x2222, 0x4148, 0x0000, 0x3333, 0x4444)

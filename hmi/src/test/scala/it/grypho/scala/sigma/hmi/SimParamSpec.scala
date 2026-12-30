@@ -4,7 +4,7 @@ import it.grypho.scala.sigma.comm.{OpcClient, OpcSecurity}
 
 import it.grypho.scala.sigma.core.behavior.*
 import it.grypho.scala.sigma.hmicore.SimParamNode
-import it.grypho.scala.sigma.opc.SigmaNamespace
+import it.grypho.scala.sigma.opc.{OpcServer, SigmaNamespace}
 import it.grypho.scala.sigma.persistence.SigmaProject
 import org.eclipse.milo.opcua.stack.core.types.builtin.NodeId
 import org.scalatest.funspec.AnyFunSpec
@@ -23,9 +23,7 @@ class SimParamSpec extends AnyFunSpec with Matchers:
         Phase("fill", PhaseSlot.Flat(), PhaseSlot.Flat(),
           parameters = Vector(Parameter("rate", "l/s", 0, 90, Some(30.0)))))))))))
 
-  private def freePort(): Int =
-    val s = new java.net.ServerSocket(0)
-    try s.getLocalPort finally s.close()
+  private def freePort(): Int = OpcServer.freePort()
 
   private def withSimulation[A](f: (SimController, OpcClient, Int) => A): A =
     val url = s"opc.tcp://127.0.0.1:${freePort()}/sigma"
