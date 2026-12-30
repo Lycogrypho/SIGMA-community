@@ -16,17 +16,26 @@ class ConditionExpansionSpec extends AnyFunSpec with Matchers:
   private val level = OverThreshold(Tag("LT-01"), Threshold.Literal(90.0))
 
   /** `body` on a thread of its own, with the JVM's default stack: the failure under test is a hang
-    * or a stack overflow, and neither may take the suite with it. */
+    * or a stack overflow, and neither may take the suite with it.
+    *
+    * The limit is the thread's own processor time (F_0060): the hang is a search without end, which
+    * uses it up, and a thread that a busy machine leaves waiting does not. The clock only ends a
+    * thread that waits for ever. */
   private def bounded[A](body: => A): A =
     @volatile var outcome: Option[Try[A]] = None
     val t = Thread(() => outcome = Some(try Success(body) catch case e: Throwable => Failure(e)))
     t.setDaemon(true)
     t.start()
-    t.join(10000)
+    // `threadId`, which replaces it, is not in JDK 17.
+    @annotation.nowarn("cat=deprecation") val id = t.getId
+    val cpu      = java.lang.management.ManagementFactory.getThreadMXBean
+    val deadline = System.nanoTime() + 300_000_000_000L
+    // -1 once the thread has ended.
+    while t.isAlive && cpu.getThreadCpuTime(id) < 10_000_000_000L && System.nanoTime() < deadline do t.join(50)
     outcome match
       case Some(Success(a)) => a
       case Some(Failure(e)) => fail(s"it ended in $e")
-      case None             => fail("it was still running after 10 s")
+      case None             => fail("it was still running after 10 s of processor time, or 5 minutes")
 
   private def errorsOf(entries: Iterable[(String, Condition)]): List[ValidationError] =
     val unit = ProcessUnit("U-01", "Tank", ConditionCatalog(entries.toMap), Vector.empty,
