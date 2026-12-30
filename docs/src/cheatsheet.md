@@ -341,7 +341,7 @@ Render every finding with `ValidationError.message`, the one formatter; never ma
 |---|---|---|---|
 | `sigma` | starts the interactive REPL | — | see REPL commands |
 | `sigma help` | prints the usage | — | — |
-| `sigma new <name>` | creates a project folder `<name>/` with `<name>.json`, `.sigma/`, `assets/`, `exports/` | in the current directory | name first; no `\ / : * ? " < > \|`; refuses a folder already holding project files |
+| `sigma new <name>` | creates a project folder `<name>/` with `<name>.json`, `.sigma/`, `assets/`, `exports/` | in the current directory | name first; not `.` or `..`, no trailing dot, no `\ / : * ? " < > \|`; refuses a folder already holding project files |
 | `sigma validate <project>` | runs `project.validate` | — | a folder, or a legacy `.json` / `.xml` file |
 | `sigma generate <project>` | generates one platform's artefacts | `--platform st` | validated and class-bound units resolved first (except `scala`); an error generates nothing, but for an incomplete I/O map or a scenario's |
 | `sigma simulate <project>` | replays every scenario headless | all scenarios | no scenarios is a pass |
@@ -406,7 +406,8 @@ PLC dialects, SCADA tag exports and the advanced-control configuration.
 
 ### Exit codes
 
-Every command exits 0 on success and 1 on any error (SIGMA F_0037).
+Every command exits 0 on success and 1 on any error (SIGMA F_0037). An option the command does not
+have, an option without its value, or an argument too many is an error: nothing runs.
 
 | Command | 0 | 1 |
 |---|---|---|

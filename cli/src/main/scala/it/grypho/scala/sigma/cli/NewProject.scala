@@ -24,18 +24,17 @@ object NewProject:
       println(helpText)
       return 1
 
-    val name = args.head
+    val name = args.head.trim
     if name.startsWith("-") then
       println("[new] ERROR: the project name must come first")
       println(helpText)
       return 1
 
-    // Rejected here rather than left to the filesystem, which reports these as
-    // opaque I/O errors on some platforms and silently accepts them on others.
-    val illegal = """[\\/:*?"<>|]""".r
-    if illegal.findFirstIn(name).isDefined then
-      println(s"[new] ERROR: '$name' cannot be a folder name — avoid \\ / : * ? \" < > |")
-      return 1
+    ProjectFolder.nameProblem(name) match
+      case Some(why) =>
+        println(s"[new] ERROR: $why")
+        return 1
+      case None => ()
 
     val at  = optValue(args, "--at").map(Path.of(_)).getOrElse(Path.of("."))
     val dir = at.resolve(name).toAbsolutePath.normalize

@@ -6,6 +6,13 @@ compatible, and a minor one may not.
 
 A release's section below, under `## <version>`, is also its GitHub Release's text.
 
+## Unreleased
+
+- **The command line refuses what it used to skip**: an option a command does not have, an option
+  without its value, or an argument too many exits 1 and runs nothing. A script that passed one of
+  these ran on a default, and now has to be corrected.
+- `sigma new` refuses `.`, `..` and a name that ends with a dot, as the web interface does.
+
 ## 1.0.0
 
 The first public release. It needs JDK 17 or later.

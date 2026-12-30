@@ -976,7 +976,7 @@ final class ProjectApi(initial: SigmaProject, initialPath: Option[Path] = None, 
           val req  = read[NewProjectRequest](body)
           val name = req.name.trim
           // SIGMA F_0122 — the name is checked before it is resolved: `..` named the destination's parent.
-          folderNameProblem(name).toLeft(()).flatMap(_ => userPath(req.at)).map(_.resolve(name)).flatMap(confined).flatMap { d =>
+          ProjectFolder.nameProblem(name).toLeft(()).flatMap(_ => userPath(req.at)).map(_.resolve(name)).flatMap(confined).flatMap { d =>
             for
               _ <- Either.cond(ProjectFolder.candidates(d).isEmpty, (),
                      s"$d already contains a project")
@@ -1158,25 +1158,6 @@ final class ProjectApi(initial: SigmaProject, initialPath: Option[Path] = None, 
         respondJson(exchange, 404, errJson(s"no route for $method $path"))
 
   // ── folder-open helpers (M34.6) ────────────────────────────────────────────
-
-  /** Characters Windows forbids in a file name. Checked here rather than left to
-    * the filesystem so the message names the problem instead of surfacing an
-    * `InvalidPathException` from three layers down. */
-  private val IllegalNameChars = Vector("/", "\\", ":", "*", "?", "\"", "<", ">", "|")
-
-  /** Why a trimmed `name` cannot name a new project's folder, if it cannot. Beside the characters
-    * Windows forbids: `.` and `..` name a folder that already exists, and Windows drops a trailing
-    * dot, so `Tank.` would be created as `Tank` (SIGMA F_0122). With these refused the name is one path
-    * element, so the folder is always a child of the destination. */
-  private def folderNameProblem(name: String): Option[String] =
-    if name.isEmpty then Some("project name is required")
-    else if IllegalNameChars.exists(name.contains) then
-      Some(s"'$name' cannot be a folder name (avoid ${IllegalNameChars.mkString(" ")})")
-    else if name == "." || name == ".." then
-      Some(s"'$name' cannot be a folder name: it names a folder that already exists")
-    else if name.endsWith(".") then
-      Some(s"'$name' cannot be a folder name: Windows drops a trailing dot")
-    else None
 
   /** The project and where it came from, read together under the lock every Open takes, so a
     * request that uses both never pairs one project with another's folder (SIGMA F_0122). */

@@ -16,8 +16,13 @@ object Main:
     if args.isEmpty then
       Repl.run()
       0
-    else
-      args.head match
+    else CliArgs.problem(args.head, args.tail) match
+      // F_0032 — before the command runs: what it cannot use, it used to skip.
+      case Some(why) =>
+        println(s"[${args.head}] ERROR: $why")
+        println(s"Run 'sigma ${args.head} --help' for its options.")
+        1
+      case None => args.head match
         // Every command answers its own exit code (SIGMA F_0037): a pipeline that runs
         // one must be able to tell a failure from a success. Only `validate` and
         // `simulate` did until then (M38.9); the rest exited 0 whatever happened.

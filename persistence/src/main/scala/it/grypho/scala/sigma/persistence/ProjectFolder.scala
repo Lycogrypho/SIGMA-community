@@ -61,6 +61,26 @@ object ProjectFolder:
   /** Pre-M34 fixed name, still read so existing folders keep opening. */
   private[persistence] val LegacyProjectFileName = "project.json"
 
+  /** Characters Windows forbids in a file name. Checked here rather than left to
+    * the filesystem so the message names the problem instead of surfacing an
+    * `InvalidPathException` from three layers down. */
+  private val IllegalNameChars = Vector("/", "\\", ":", "*", "?", "\"", "<", ">", "|")
+
+  /** Why a trimmed `name` cannot name a new project's folder, if it cannot. Beside the characters
+    * Windows forbids: `.` and `..` name a folder that already exists, and Windows drops a trailing
+    * dot, so `Tank.` would be created as `Tank` (SIGMA F_0122). With these refused the name is one path
+    * element, so the folder is always a child of the destination. One rule for the web interface and
+    * `sigma new`, which accepted the last three (F_0032). */
+  private[sigma] def nameProblem(name: String): Option[String] =
+    if name.isEmpty then Some("project name is required")
+    else if IllegalNameChars.exists(name.contains) then
+      Some(s"'$name' cannot be a folder name (avoid ${IllegalNameChars.mkString(" ")})")
+    else if name == "." || name == ".." then
+      Some(s"'$name' cannot be a folder name: it names a folder that already exists")
+    else if name.endsWith(".") then
+      Some(s"'$name' cannot be a folder name: Windows drops a trailing dot")
+    else None
+
   /** The project's name — i.e. its folder's name. */
   def projectName(dir: Path): String = dir.toAbsolutePath.normalize.getFileName.toString
 

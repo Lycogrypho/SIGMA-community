@@ -28,6 +28,20 @@ class CliArgsSpec extends AnyFunSpec with Matchers:
     it("reads another flag by name"):
       CliArgs.port(Array("--opc-port", "4841"), "--opc-port") shouldBe Right(Some(4841))
 
+  describe("CliArgs.Commands"):
+
+    // The help text and the check are two lists of one command's flags.
+    it("holds the flags each command's help names"):
+      val anyProject = Set("--from", "--create", "--help")
+      for (command, line) <- CliArgs.Commands do
+        val help = new java.io.ByteArrayOutputStream()
+        Console.withOut(help)(Main.run(Array(command, "--help"))) shouldBe 0
+        val named = "--[a-z][a-z-]*".r.findAllIn(help.toString).toSet
+        withClue(s"$command: ")((line.values ++ line.switches -- anyProject) shouldBe (named -- anyProject))
+
+    it("leaves a command that is not one to the usage text"):
+      CliArgs.problem("valdiate", Array("--bogus")) shouldBe None
+
   describe("CliArgs.wholeNumber"):
 
     it("holds the number to its range"):
