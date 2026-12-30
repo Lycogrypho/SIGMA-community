@@ -1,3 +1,9 @@
+# LF in every checkout, whatever core.autocrlf says (F_0062): the control-module templates reach the
+# generated code as they were checked out, so with CRLF the same commit generates different files on
+# Windows.
+* text=auto eol=lf
+*.png binary
+
 # GitHub Linguist has no IEC 61131-3 Structured Text language and classifies `.st` files as
 # Smalltalk, so the Structured Text templates are left out of the repository's language statistics.
 *.st linguist-detectable=false
