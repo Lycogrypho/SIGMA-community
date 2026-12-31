@@ -24,6 +24,10 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
 - **An interlock whose condition does not exist blocks its output** in Structured Text, where it
   never blocked. Validation refuses such a project, so this concerns only a program that calls
   `StGenerator` without validating.
+- **Structured Text refuses a name that would be declared twice**: a phase or equipment module
+  parameter called `State`, or a phase parameter called `PhaseTimer` or `RequestedPhase`, in any
+  case, was written beside the block's own variable, and the block did not compile. A project that
+  has one is no longer generated until the parameter is renamed.
 - A "|" or a line break in a description, an address or a condition's name no longer breaks the
   table of the I/O lists generated with the Structured Text.
 - **The generated OPC UA client connects again after an error.** In Structured Text, one failed

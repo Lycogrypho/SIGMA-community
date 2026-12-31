@@ -106,8 +106,9 @@ object StGenerator extends Generator:
     // SIGMA F_0132 — the clocks of the units that use a temporal condition.
     val clockFiles = clocksProgram(cell).map(GeneratedFile(s"$dir/clocks.st", _)).toVector
 
-    globals +: (emFiles ++ phaseFiles ++ sequencerFiles ++ emScanFiles ++ configFiles ++
-                cmFiles ++ ifaceFiles ++ scadaFiles ++ layoutFiles ++ clockFiles)
+    StDeclarations.checked(cell.name,   // F_0073
+      globals +: (emFiles ++ phaseFiles ++ sequencerFiles ++ emScanFiles ++ configFiles ++
+                  cmFiles ++ ifaceFiles ++ scadaFiles ++ layoutFiles ++ clockFiles))
 
   /** SIGMA F_0132 — each clocked unit's clock: milliseconds since the run started or the unit's last
     * hand-off, which its temporal conditions read ([[PermitExpr.Temporal]]). Run first in the

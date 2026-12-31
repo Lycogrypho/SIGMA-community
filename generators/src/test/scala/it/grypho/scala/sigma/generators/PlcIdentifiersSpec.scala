@@ -33,6 +33,32 @@ class PlcIdentifiersSpec extends AnyFunSpec with Matchers:
     it("is refused as a tag only a condition reads"):
       refusal(cell(conditions = Map("go" -> Condition.Status(Tag("a(b)"))))) should include("tag 'a(b)'")
 
+  describe("a name the generated block declares for itself (F_0073)"):
+
+    def filled(parameter: String) = cell(phases = Vector(phase("fill", Parameter(parameter, "s", 0, 10))))
+
+    it("is refused as a phase's parameter, in any case"):
+      Seq("State", "phasetimer", "RequestedPhase", "Tick-1s", "STATE_IDLE").foreach { name =>
+        val message = refusal(filled(name))
+        message should include(s"'${PlcIdentifiers.ident(name)}'")
+        message should include("FB_Phase_U1_fill")
+      }
+
+    it("is refused as the timer another parameter is named after"):
+      val soak = Phase("fill", Map.empty, Vector(PhaseTimer("soak", TimerKind.PhaseDuration)),
+        Vector(Parameter("timer_soak", "s", 0, 10)))
+      refusal(cell(phases = Vector(soak))) should include("'timer_soak'")
+
+    it("is refused as an equipment module's input"):
+      val em = EquipmentModule("EM1", "em", parameters = Vector(Parameter("state", "%", 0, 100)),
+        controlModules = Vector(PrimitiveCM(CmType.AO, Tag("FV1"), "valve")),
+        states = Vector(State("run", Vector(Command(CmRef(Tag("FV1")), "set", Some(CommandValue.Param(ParamRef("state"))))))))
+      refusal(cell(ems = Vector(em))) should include("FB_U1_EM1")
+
+    it("is accepted as part of a longer name, and where no block declares it"):
+      generated(filled("State of charge")) should include("State_of_charge")
+      generated(cell(phases = Vector(phase("State")))) should include("FB_Phase_U1_State")
+
   describe("a reserved word"):
 
     it("is refused as a phase's parameter, in any case"):

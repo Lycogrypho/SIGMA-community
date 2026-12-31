@@ -1435,7 +1435,9 @@ only in case are refused too, since IEC 61131-3 and Logix ignore it (SIGMA F_017
 `PlcIdentifiers.checkIdents` a name that does not normalise to an identifier at all
 (SIGMA F_0115). Structured Text's reserved words are its backend's own check,
 `StReservedWords`, over the names it writes without a prefix or a suffix (F_0016): when a
-change writes another name bare, add it there.
+change writes another name bare, add it there. A model's name that a block declares for itself too,
+such as a parameter called `State`, is refused by `StDeclarations`, which reads the declarations
+from the generated text and so needs no list (F_0073).
 
 **The model's text reaches generated output through `GeneratedText`, never raw (SIGMA F_0115).**
 A description, a role, a state's or a condition's name is the user's text: raw in a
