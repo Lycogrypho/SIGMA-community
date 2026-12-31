@@ -159,14 +159,15 @@ class CmDoSliceSpec extends AnyFunSpec with Matchers:
       val content = fileAt(SigmaProject(cells = Vector(blCell)), "cm_do.st")
       content should include ("XV_01_03_03.Val_Interlock := NOT ((LT_01_03_01 < 5.0))")
 
-    it("unresolved ConditionRef → FALSE with SIGMA:TODO comment"):
+    // F_0071 — this was FALSE, not blocked: an interlock that cannot be read has to block.
+    it("unresolved ConditionRef → TRUE, blocked, with SIGMA:TODO comment"):
       val badCm   = PrimitiveCM(CmType.DO, xv3, "Bad Valve", ConditionRef("no-such-cond"))
       val badEM   = EquipmentModule("EM-BD", "Bad", controlModules = Vector(badCm))
       val badUnit = ProcessUnit("U-BD", "Bad", ConditionCatalog(Map.empty), Vector(badEM),
                       Phases(PhaseModelKind.StateMachine, Vector.empty))
       val badCell = ProcessCell("BadCell", "Bad", Vector(badUnit))
       val content = fileAt(SigmaProject(cells = Vector(badCell)), "cm_do.st")
-      content should include ("XV_01_03_03.Val_Interlock := FALSE (* SIGMA:TODO unresolved condition ref: no-such-cond *)")
+      content should include ("XV_01_03_03.Val_Interlock := TRUE (* SIGMA:TODO unresolved condition ref: no-such-cond *);")
 
     // SIGMA F_0004 step 4 — this permitted unconditionally (`TRUE (* SIGMA:TODO … *)`) until
     // the variable existed. An interlock reads the EM's RETAIN variable.

@@ -21,6 +21,9 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   of both, and the simulation the first; the generated code now takes the first. A hand-off to
   another phase from a state that advances by itself, such as Completing, was obeyed by the PLC
   only; now neither obeys it. If you relied on one, put it in a stable state such as Execute.
+- **An interlock whose condition does not exist blocks its output** in Structured Text, where it
+  never blocked. Validation refuses such a project, so this concerns only a program that calls
+  `StGenerator` without validating.
 - **The generated OPC UA client connects again after an error.** In Structured Text, one failed
   connection or exchange stopped an interface until the PLC restarted. The client now closes its
   session, waits two seconds and connects again.

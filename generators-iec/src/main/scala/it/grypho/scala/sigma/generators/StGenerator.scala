@@ -1314,7 +1314,7 @@ object StGenerator extends Generator:
     else if ref == ConditionRef.AlwaysFalse then "TRUE"
     else scope.catalog.get(ref) match
       case Some(cond) => s"NOT (${compilePermitExpr(cond, scope)})"
-      case None       => s"FALSE (* SIGMA:TODO unresolved condition ref: ${cmt(ref.name)} *)"
+      case None       => s"TRUE (* SIGMA:TODO unresolved condition ref: ${cmt(ref.name)} *)"
 
   /** Where a condition compiled in `unit` reads its parameters (SIGMA F_0004 step 4): the EM
     * variables, and inside `phase` that phase's inputs, which the sequencer feeds; and its
