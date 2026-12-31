@@ -1,6 +1,6 @@
 package it.grypho.scala.sigma.generators
 
-import it.grypho.scala.sigma.core.behavior.{AcContractPort, ValidationError}
+import it.grypho.scala.sigma.core.behavior.{AcContractPort, ModelNotes, ValidationError}
 import it.grypho.scala.sigma.persistence.SigmaProject
 
 import java.nio.file.Path
@@ -19,8 +19,9 @@ enum GenerateRefused:
   case Output(refused: WriteRefused)
 
 /** What a generate run produced and wrote: no paths when it produced nothing. `notes` are what the
-  * caller shows beside the files, a line each: today only that no AIACE contract is installed for
-  * a project that runs a `CM_AC` (SIGMA F_0202). */
+  * caller shows beside the files, a line each: that no AIACE contract is installed for a project
+  * that runs a `CM_AC` (SIGMA F_0202), and what [[it.grypho.scala.sigma.core.behavior.ModelNotes ModelNotes]] says
+  * of the project (F_0091). */
 final case class GenerateResult(files: Vector[GeneratedFile], written: Vector[Path], notes: Vector[String] = Vector.empty)
 
 /** The one body of a generate run (SIGMA F_0125), which the CLI's `generate`, the REPL's and the HMI's
@@ -45,7 +46,9 @@ object GenerateRun:
       files   <- generated(gen, source, GenerateOptions(layout, GuardedOutput.previous(outRoot)))
       written <- if files.isEmpty then Right(Vector.empty)
                  else GuardedOutput.write(outRoot, files, folder, force).left.map(GenerateRefused.Output(_))
-    yield GenerateResult(files, written, AcContractPort.absence(project.flattenAll.getOrElse(project).cells).toVector)
+    yield
+      val cells = project.flattenAll.getOrElse(project).cells
+      GenerateResult(files, written, AcContractPort.absence(cells).toVector ++ ModelNotes.of(cells))
 
   /** Refuses a project the generated code would be wrong for (F_0015): a CLI run, or a project
     * opened from a folder, reaches here past no gate. A backend that describes the project as

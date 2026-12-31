@@ -342,7 +342,7 @@ Render every finding with `ValidationError.message`, the one formatter; never ma
 | `sigma` | starts the interactive REPL | — | see REPL commands |
 | `sigma help` | prints the usage | — | — |
 | `sigma new <name>` | creates a project folder `<name>/` with `<name>.json`, `.sigma/`, `assets/`, `exports/` | in the current directory | name first; not `.` or `..`, no trailing dot, no `\ / : * ? " < > \|`; refuses a folder already holding project files |
-| `sigma validate <project>` | runs `project.validate` | — | a folder, or a legacy `.json` / `.xml` file |
+| `sigma validate <project>` | runs `project.validate`; prints a `NOTE:` for what is allowed and has no effect | — | a folder, or a legacy `.json` / `.xml` file; a note leaves the exit status at 0 |
 | `sigma generate <project>` | generates one platform's artefacts | `--platform st` | validated and class-bound units resolved first (except `scala`); an error generates nothing, but for an incomplete I/O map or a scenario's |
 | `sigma simulate <project>` | replays every scenario headless | all scenarios | no scenarios is a pass |
 | `sigma reverse <project> <phase-file>…` | reads edited phase files back into the project | — | flat device-status assignments only, a deleted one included; inner-machine edits are reported as not readable |

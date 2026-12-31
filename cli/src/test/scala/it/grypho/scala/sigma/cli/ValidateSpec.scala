@@ -1,5 +1,6 @@
 package it.grypho.scala.sigma.cli
 
+import it.grypho.scala.sigma.core.behavior.{Validate as _, *}
 import it.grypho.scala.sigma.persistence.SigmaProject
 import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
@@ -132,6 +133,17 @@ class ValidateSpec extends AnyFunSpec with Matchers:
         val out = captureOut(Validate.run(Array(f.toAbsolutePath.toString)))
         out should include("OK")
       finally Files.deleteIfExists(f)
+
+    it("notes an exit that has no effect, and still returns 0 (F_0091)"):
+      val fill = Phase.empty("fill").withSlot("completing", PhaseSlot.Machine(Vector(SubStatus("a")),
+        Vector(Transition(ConditionRef.AlwaysTrue, TransitionTarget.ToOuterState("aborting")))))
+      val project = SigmaProject(cells = Vector(ProcessCell("C", "c", Vector(ProcessUnit("U1", "u",
+        ConditionCatalog(Map.empty), Vector.empty, Phases(PhaseModelKind.StateMachine, Vector(fill)))))))
+      var rc  = -1
+      val out = captureOut { rc = Validate.report(project, "validate") }
+      rc shouldBe 0
+      out should include("[validate] OK")
+      out should include("[validate] NOTE: cell 'C' / unit 'U1' / phase 'fill' / completing")
 
   // ── Invalid project (structural errors) ───────────────────────────────────
 

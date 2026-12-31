@@ -74,6 +74,14 @@ class GenerateRunSpec extends AnyFunSpec with Matchers:
         case (Right(result), files) => files shouldBe result.written.size.toLong; files should be > 0L
         case (Left(refused), _)     => fail(s"refused: $refused")
 
+    it("is generated with a note for each exit that has no effect (F_0091)"):
+      def phases(state: String) = Phases(PhaseModelKind.StateMachine, Vector(Phase.empty("drain"),
+        Phase.empty("fill").withSlot(state, PhaseSlot.Machine(Vector(SubStatus("a")),
+          Vector(Transition(ConditionRef.AlwaysTrue, TransitionTarget.ToPhase("drain")))))))
+      def notes(state: String) = run(project(plain, phases(state)))._1.fold(r => fail(s"refused: $r"), _.notes)
+      notes("completing").map(_.takeWhile(_ != ':')) shouldBe Vector("cell 'C' / unit 'U1' / phase 'fill' / completing")
+      notes("execute") shouldBe empty
+
     it("is generated with a scenario that no longer fits it"):
       val p = project(plain).copy(scenarios = Vector(Scenario.single("old", "C", "U1", "gone")))
       p.validate.isLeft shouldBe true

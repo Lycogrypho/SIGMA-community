@@ -1,13 +1,14 @@
 package it.grypho.scala.sigma.cli
 
-import it.grypho.scala.sigma.core.behavior.ValidationError
+import it.grypho.scala.sigma.core.behavior.{ModelNotes, ValidationError}
 import it.grypho.scala.sigma.persistence.SigmaProject
 
 /** Implements the `sigma validate` command.
   *
   * Opens a project — a project folder, or a legacy `.json` / `.xml` file read as an
   * import — runs every check [[it.grypho.scala.sigma.persistence.SigmaProject.validate]]
-  * composes, and reports each finding prefixed with `[validate] ERROR:`.
+  * composes, and reports each finding prefixed with `[validate] ERROR:`. What is allowed and
+  * probably not meant follows, prefixed with `[validate] NOTE:` (F_0091).
   */
 object Validate:
 
@@ -38,7 +39,7 @@ object Validate:
     * The one body of `validate`, shared with the REPL's (SIGMA F_0079), which ran
     * `Validate.processCell` alone and so passed what this refuses.
     *
-    * @return 0 when the project is valid, 1 otherwise
+    * @return 0 when the project is valid, whatever its notes; 1 otherwise
     */
   def report(project: SigmaProject, tag: String): Int =
     // `project.validate` composes every check (M36.6). This used to run two
@@ -49,10 +50,9 @@ object Validate:
     if errors.isEmpty then
       val addressed = project.ioMap.fold("")(m => s", ${m.entries.size} I/O address(es)")
       println(s"[$tag] OK — ${project.cells.size} cell(s)$addressed, no errors found.")
-      0
-    else
-      errors.foreach(e => println(s"[$tag] ERROR: ${formatError(e)}"))
-      1
+    else errors.foreach(e => println(s"[$tag] ERROR: ${formatError(e)}"))
+    ModelNotes.of(project.flattenAll.getOrElse(project).cells).foreach(n => println(s"[$tag] NOTE: $n"))
+    if errors.isEmpty then 0 else 1
 
   /** Render a finding for the console.
     *
@@ -80,6 +80,9 @@ object Validate:
         |  - The class catalog: every unit, EM and cell class named exists
         |  - The I/O map, against the address grammar of each controller's brand
         |  - Scenarios, unit modes, controllers and the interfaces between them
+        |
+        |A NOTE is something allowed that probably does not do what was meant. It is no error,
+        |and does not change the exit status.
         |
         |Exit status:
         |  0   Validation passed — no errors found

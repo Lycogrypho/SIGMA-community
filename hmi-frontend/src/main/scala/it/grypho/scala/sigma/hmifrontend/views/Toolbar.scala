@@ -32,6 +32,11 @@ private[hmifrontend] object Toolbar:
     * after it, so the user no longer picks a filename — one less way for the
     * folder name and the file name to disagree.
     */
+  /** What a generate run wrote, and its notes, which the CLI prints too (F_0091). */
+  private[hmifrontend] def generatedMessage(r: GenerateResponse): String =
+    (s"Generated ${r.files.length} artifact(s) in ${r.outDir}:" +: (r.files.take(10) ++ r.notes.map(n => s"\nNote: $n")))
+      .mkString("\n")
+
   private def saveAsFlow(): Unit =
     val suggestion = originVar.now().flatMap(_.folder).getOrElse("")
     Option(dom.window.prompt(
@@ -158,8 +163,7 @@ private[hmifrontend] object Toolbar:
                 ProjectService.generate(genPlatVar.now()).foreach {
                   case Right(r) =>
                     errorVar.set(None)
-                    dom.window.alert(
-                      s"Generated ${r.files.length} artifact(s) in ${r.outDir}:\n${r.files.take(10).mkString("\n")}")
+                    dom.window.alert(generatedMessage(r))
                   case Left(e) => errorVar.set(Some(e.error))
                 }
               }
