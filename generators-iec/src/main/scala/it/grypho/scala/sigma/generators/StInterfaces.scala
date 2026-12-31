@@ -17,7 +17,8 @@ import it.grypho.scala.sigma.persistence.*
   *    a REAL packed through a pointer since `REAL_TO_DWORD` converts numerically there;
   *  - **OPC UA** through the **PLCopen** client blocks: `UA_Connect`, `UA_NamespaceGetIndexList`,
   *    `UA_NodeGetHandleList`, then `UA_ReadList` or `UA_WriteList` with the block as its
-  *    variable list; the other end's block is what its symbol configuration exposes.
+  *    variable list; after an error, `UA_Disconnect`, a pause and `UA_Connect` again. The other
+  *    end's block is what its symbol configuration exposes.
   *
   * The blocks and images are declared in a global variable list a CODESYS node id names
   * ([[InterfaceLayout.IecInterfaceGvl]]). What SIGMA does not generate is stated as
@@ -148,7 +149,10 @@ private[generators] final case class StInterfaces(controller: String, all: Vecto
     case Protocol.OpcUa if isClient(l) =>
       val n = l.nodeIds.size
       s"""    UaStep : INT;
+         |    UaHdl : DWORD;
+         |    Retry : TON;
          |    Connect : UA_Connect;
+         |    Disconnect : UA_Disconnect;
          |    NsIndex : UA_NamespaceGetIndexList;
          |    Handles : UA_NodeGetHandleList;
          |    Exchange : ${if l.producerInitiates then "UA_WriteList" else "UA_ReadList"};
@@ -192,24 +196,38 @@ private[generators] final case class StInterfaces(controller: String, all: Vecto
       val n = l.nodeIds.size
       sb ++= "CASE UaStep OF\n"
       sb ++= s"    0: Connect(Execute := TRUE, ServerEndpointUrl := '${GeneratedText.iecString(l.endpoint)}', Timeout := T#5S);\n"
-      sb ++= "       IF Connect.Done THEN UaStep := 1; END_IF\n"
+      sb ++= "       IF Connect.Done THEN UaHdl := Connect.ConnectionHdl; UaStep := 1;\n"
+      sb ++= "       ELSIF Connect.Error THEN UaStep := 4; END_IF\n"
       sb ++= s"    1: NsUris[0] := '${GeneratedText.iecString(l.namespaceUri)}';\n"
-      sb ++= "       NsIndex(Execute := TRUE, ConnectionHdl := Connect.ConnectionHdl, NamespaceUrisCount := 1,\n"
+      sb ++= "       NsIndex(Execute := TRUE, ConnectionHdl := UaHdl, NamespaceUrisCount := 1,\n"
       sb ++= "               NamespaceUris := NsUris, NamespaceIndexes := NsIndexes, Timeout := T#5S);\n"
       sb ++= "       IF NsIndex.Done THEN\n"
       l.nodeIds.zipWithIndex.foreach { (id, i) =>
         sb ++= s"           NodeIds[$i].NamespaceIndex := NsIndexes[0]; NodeIds[$i].IdentifierType := UAIdentifierType.String; " +
           s"NodeIds[$i].Identifier := '${GeneratedText.iecString(id)}';\n"
       }
-      sb ++= "           UaStep := 2;\n       END_IF\n"
-      sb ++= s"    2: Handles(Execute := TRUE, ConnectionHdl := Connect.ConnectionHdl, NodeIDCount := $n,\n"
+      sb ++= "           UaStep := 2;\n       ELSIF NsIndex.Error THEN UaStep := 4; END_IF\n"
+      sb ++= s"    2: Handles(Execute := TRUE, ConnectionHdl := UaHdl, NodeIDCount := $n,\n"
       sb ++= "               NodeIDs := NodeIds, NodeHdls := NodeHdls, Timeout := T#5S);\n"
-      sb ++= "       IF Handles.Done THEN UaStep := 3; END_IF\n"
-      sb ++= s"    3: Exchange(Execute := Period.Q, ConnectionHdl := Connect.ConnectionHdl, NodeHdlCount := $n,\n"
+      sb ++= "       IF Handles.Done THEN UaStep := 3;\n       ELSIF Handles.Error THEN UaStep := 4; END_IF\n"
+      sb ++= s"    3: Exchange(Execute := Period.Q, ConnectionHdl := UaHdl, NodeHdlCount := $n,\n"
       sb ++= s"                NodeHdls := NodeHdls, Variables := ${l.block}, Timeout := T#5S);\n"
-      sb ++= "       IF Exchange.Error THEN UaStep := 0; END_IF\n"
-      sb ++= "END_CASE\n"
-      sb ++= "IF Connect.Error OR NsIndex.Error OR Handles.Error THEN UaStep := 0; END_IF\n"
+      sb ++= "       IF Exchange.Error THEN UaStep := 4; END_IF\n"
+      // F_0070 — the blocks start on a rising edge (OPC 30001, 7.1), so each is called with FALSE
+      // before it can run again. Disconnect releases the node handles too, even when it fails; it is
+      // never started with a handle of 0, which some clients take for every connection they have.
+      sb ++=
+        s"""    4: (* After an error: the blocks are made ready to start again, the session is closed, then a pause. *)
+           |       Connect(Execute := FALSE);
+           |       NsIndex(Execute := FALSE);
+           |       Handles(Execute := FALSE);
+           |       Exchange(Execute := FALSE, Variables := ${l.block});
+           |       Disconnect(Execute := UaHdl <> 0, ConnectionHdl := UaHdl, Timeout := T#5S);
+           |       IF Disconnect.Done OR Disconnect.Error THEN UaHdl := 0; END_IF
+           |       Retry(IN := UaHdl = 0, PT := T#2S);
+           |       IF Retry.Q THEN Retry(IN := FALSE); UaStep := 0; END_IF
+           |END_CASE
+           |""".stripMargin.replace("\r", "")
     case Protocol.OpcUa =>
       sb ++= s"(* SIGMA:TODO expose ${l.block} through the symbol configuration of ${GeneratedText.comment(controller)}'s OPC UA server. *)\n"
     case p => throw IllegalArgumentException(s"interface '${l.iface.name}': ${p.label} is not generated for ST")

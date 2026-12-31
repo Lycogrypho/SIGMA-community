@@ -322,6 +322,9 @@ and role; validation refuses every other combination:
 | Modbus TCP | every family, except a Logix controller as slave |
 | OPC UA | every family, except a Logix controller as client |
 
+The Structured Text client of an OPC UA interface connects again by itself: after an error it
+closes its session, waits two seconds and starts from the connection.
+
 An interface declared on a unit class becomes an ordinary interface per wired instance when
 the project is flattened, named `<interface>_<unit>`, and is generated like any other.
 

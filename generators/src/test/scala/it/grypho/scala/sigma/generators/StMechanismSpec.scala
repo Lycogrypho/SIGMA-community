@@ -84,6 +84,36 @@ class StMechanismSpec extends AnyFunSpec with Matchers:
       in should include("NodeIds[2].Identifier := '\"PL1_PL2_Tank\".\"LT_01\"';")
       in should include("Exchange : UA_ReadList;")
 
+    // F_0070 — the blocks start on a rising edge of Execute (OPC 30001, 7.1), and nothing ever called
+    // them with FALSE: after one error the client never connected again.
+    describe("after an error"):
+      val in = st(project(protocol = Protocol.OpcUa, consumer = codesys), "interfaces.st")
+
+      it("leaves each step for the recovery when its own block fails"):
+        in should include("       IF Connect.Done THEN UaHdl := Connect.ConnectionHdl; UaStep := 1;\n       ELSIF Connect.Error THEN UaStep := 4; END_IF\n")
+        in should include("           UaStep := 2;\n       ELSIF NsIndex.Error THEN UaStep := 4; END_IF\n")
+        in should include("       IF Handles.Done THEN UaStep := 3;\n       ELSIF Handles.Error THEN UaStep := 4; END_IF\n")
+        in should include("       IF Exchange.Error THEN UaStep := 4; END_IF\n")
+
+      it("re-arms every block, closes the session it has, waits and starts again"):
+        in should include(
+          """       Connect(Execute := FALSE);
+            |       NsIndex(Execute := FALSE);
+            |       Handles(Execute := FALSE);
+            |       Exchange(Execute := FALSE, Variables := PL1_PL2_Tank);
+            |       Disconnect(Execute := UaHdl <> 0, ConnectionHdl := UaHdl, Timeout := T#5S);
+            |       IF Disconnect.Done OR Disconnect.Error THEN UaHdl := 0; END_IF
+            |       Retry(IN := UaHdl = 0, PT := T#2S);
+            |       IF Retry.Q THEN Retry(IN := FALSE); UaStep := 0; END_IF
+            |END_CASE
+            |""".stripMargin.replace("\r", ""))
+        in should include("    Disconnect : UA_Disconnect;\n")
+        in should include("    UaHdl : DWORD;\n")
+        in should include("    Retry : TON;\n")
+
+      it("uses the handle it kept, which the re-armed Connect may no longer give"):
+        "ConnectionHdl := (\\w+(?:\\.\\w+)?)".r.findAllMatchIn(in).map(_.group(1)).toSet shouldBe Set("UaHdl")
+
     it("has the Siemens producer write to the CODESYS mirror by its device's node ids"):
       val conn = Connection(opcUaDevice = Some("Dev"), opcUaNamespaceUri = Some("urn:codesys:dev"))
       val p = project(protocol = Protocol.OpcUa, initiator = Initiator.Producer, consumer = codesys, consumerConn = conn)

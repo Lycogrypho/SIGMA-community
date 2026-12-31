@@ -21,6 +21,9 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   of both, and the simulation the first; the generated code now takes the first. A hand-off to
   another phase from a state that advances by itself, such as Completing, was obeyed by the PLC
   only; now neither obeys it. If you relied on one, put it in a stable state such as Execute.
+- **The generated OPC UA client connects again after an error.** In Structured Text, one failed
+  connection or exchange stopped an interface until the PLC restarted. The client now closes its
+  session, waits two seconds and connects again.
 - **Reading an edited phase file back keeps the rest of the phase.** `sigma reverse` and the web
   interface's import dropped the phase's timers, its parameters, the parameters its assignments
   pass to equipment modules, and what it commands in the ten states named above. For a phase with
