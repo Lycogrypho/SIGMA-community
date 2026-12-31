@@ -490,7 +490,7 @@ object StGenerator extends Generator:
     * the variable holds the value — what the operator set or a phase pushed — and the
     * input only carries it into this scan. */
   private def emCall(unitId: String, instance: String, path: String, inputs: Vector[String]): String =
-    inputs.map(p => s"${PlcIdentifiers.ident(p)} := ${ParamVars.emIdent(unitId, path, p)}").mkString(s"$instance(", ", ", ");")
+    inputs.map(p => s"${PlcIdentifiers.ident(p)} := ${emParam(unitId, path, p)}").mkString(s"$instance(", ", ", ");")
 
   // `scope` is the unit's, for the commands' guards (SIGMA F_0044) and their parameters
   // (SIGMA F_0004). Not defaulted: an empty default is how three runtime callers lost
@@ -503,6 +503,8 @@ object StGenerator extends Generator:
     // SIGMA §1.14 — the composites this lookup deliberately excludes, so a command on
     // one is written rather than dropped.
     val compositeCmd = CompositeCm.commandChannels(em.controlModules)
+    // The record of a module, which is a global (F_0093).
+    def record(t: Tag) = StDeclarations.global(recs(PlcIdentifiers.ident(t.value)))
 
     val sb = StringBuilder()
     sb ++= s"FUNCTION_BLOCK $fbName\n"
@@ -530,12 +532,13 @@ object StGenerator extends Generator:
       sb ++= emCall(unitId, PlcIdentifiers.ident(inner.id), innerPath, emInputParams(inner, wired.getOrElse(innerPath, Set.empty))) + "\n"
     }
     // SIGMA F_0096 step 5 — a controller's requests are held only in the states that make them.
-    AcCommandCode.requestDefaults(em, t => recs(PlcIdentifiers.ident(t.value))).foreach(l => sb ++= s"$l\n")
+    AcCommandCode.requestDefaults(em, record).foreach(l => sb ++= s"$l\n")
     sb ++= "CASE State OF\n"
     em.states.zipWithIndex.foreach { (st, idx) =>
       sb ++= s"    $idx:  (* ${cmt(st.name)} *)\n"
       st.commands.foreach { cmd =>
-        val varName = PlcIdentifiers.ident(cmd.target.tag.value)
+        val target  = record(cmd.target.tag)
+        def channel = StDeclarations.global(PlcIdentifiers.ident(cmd.target.tag.value))
         def fixed(v: CommandValue.Fixed) = v match
           case CommandValue.Param(p)    => PlcIdentifiers.ident(p.name)
           case CommandValue.Literal(lv) => GeneratedText.real(lv)
@@ -550,28 +553,28 @@ object StGenerator extends Generator:
           case None                              => CommandGuards.analog(target, "0.0", permit)
           case Some(v: CommandValue.Fixed)       => CommandGuards.analog(target, fixed(v), permit)
           case Some(CommandValue.Ac(ac, out, w)) =>
-            val rec = recs(PlcIdentifiers.ident(ac.value))
+            val rec = record(ac)
             CommandGuards.appliedMember(cmByTag, ac, out).fold(CommandGuards.analog(target, fixed(w), permit))(m =>
               CommandGuards.handed(target, s"$rec.${AcRecord.Active}", s"$rec.$m", fixed(w), permit))
         cmByTag.get(cmd.target.tag) match
           case Some(cm) if cm.cmType == CmType.DO =>
-            sb ++= s"        ${digital(s"${recs(varName)}.Commands_AutoIn")}\n"
+            sb ++= s"        ${digital(s"$target.Commands_AutoIn")}\n"
           case Some(cm) if cm.cmType == CmType.AO =>
-            sb ++= s"        ${analog(s"${recs(varName)}.Val_AutoIn")}\n"
+            sb ++= s"        ${analog(s"$target.Val_AutoIn")}\n"
           // SIGMA F_0010 — an internal module is held reset while the state lasts and the guards hold.
           // SIGMA F_0096 step 5 (DECISION B) — a controller is commanded by the contract's member path.
           case Some(cm) if cm.cmType == CmType.AC =>
-            val dialect = AcCommandCode.Dialect(t => recs(PlcIdentifiers.ident(t.value)), fixed, s => s"REAL_TO_DINT($s)")
+            val dialect = AcCommandCode.Dialect(record, fixed, s => s"REAL_TO_DINT($s)")
             cm.ac.toVector.flatMap(AcCommandCode.lines(cmd, _, permit, dialect)).foreach(l => sb ++= s"        $l\n")
           case Some(cm) if cm.cmType.isInternal =>
-            sb ++= s"        ${CommandGuards.digital(s"${recs(varName)}.Commands_Reset", on = true, permit)}\n"
+            sb ++= s"        ${CommandGuards.digital(s"$target.Commands_Reset", on = true, permit)}\n"
           case Some(_) => () // AI/DI — read-only, cannot be commanded
           // SIGMA §1.14 — a composite has no CM instance to write into: its command
           // channel is the bare I/O variable declared above, so the command is a
           // direct assignment. Without this the write was dropped silently.
           case None => compositeCmd.get(cmd.target.tag).foreach {
-            case CmType.DO => sb ++= s"        ${digital(varName)}\n"
-            case CmType.AO => sb ++= s"        ${analog(varName)}\n"
+            case CmType.DO => sb ++= s"        ${digital(channel)}\n"
+            case CmType.AO => sb ++= s"        ${analog(channel)}\n"
             case _         => () // a feedback channel is not commandable
           }
       }
@@ -582,7 +585,7 @@ object StGenerator extends Generator:
           val childIdx = child.states.indexWhere(_.name == c.status.name)
           sb ++= s"        ${PlcIdentifiers.ident(child.id)}.State := $childIdx;  (* ${cmt(c.status.name)} *)\n"
           c.params.toVector.sortBy(_._1).foreach { (from, to) =>
-            sb ++= s"        ${ParamVars.emIdent(unitId, s"$path/${child.id}", to)} := ${ParamVars.emIdent(unitId, path, from)};" +
+            sb ++= s"        ${emParam(unitId, s"$path/${child.id}", to)} := ${emParam(unitId, path, from)};" +
                    s"  (* parameter '${cmt(from)}' *)\n"
           }
         }
@@ -1074,7 +1077,7 @@ object StGenerator extends Generator:
         subStatuses.zipWithIndex.foreach { (ss, idx) =>
           sb ++= s"            $idx:  (* ${cmt(ss.name)} *)\n"
           ss.assignments.foreach { ds =>
-            val fbRef    = UnitNames.emAccess(emStateIndex.unitId, ds.device.id)
+            val fbRef    = StDeclarations.global(UnitNames.emAccess(emStateIndex.unitId, ds.device.id))
             val stateIdx = emStateIndex.get(ds.device.id).flatMap(_.get(ds.status.name))
             stateIdx.foreach { si =>
               sb ++= s"                $fbRef.State := $si;  (* ${cmt(ds.status.name)} *)\n"
@@ -1120,7 +1123,7 @@ object StGenerator extends Generator:
       sb: StringBuilder
   ): Unit =
     devices.foreach { ds =>
-      val fbRef    = UnitNames.emAccess(emStateIndex.unitId, ds.device.id)
+      val fbRef    = StDeclarations.global(UnitNames.emAccess(emStateIndex.unitId, ds.device.id))
       val stateIdx = emStateIndex.get(ds.device.id).flatMap(_.get(ds.status.name))
       stateIdx.foreach { idx =>
         sb ++= s"        $fbRef.State := $idx;  (* ${cmt(ds.status.name)} *)\n"
@@ -1148,7 +1151,7 @@ object StGenerator extends Generator:
       sb:     StringBuilder
   ): Unit =
     ds.params.toVector.sortBy(_._1).foreach { (fromParam, toParam) =>
-      sb ++= s"$indent${ParamVars.emIdent(unitId, ds.device.id, toParam)} := ${PlcIdentifiers.ident(fromParam)};" +
+      sb ++= s"$indent${emParam(unitId, ds.device.id, toParam)} := ${PlcIdentifiers.ident(fromParam)};" +
              s"  (* phase parameter '${cmt(fromParam)}' *)\n"
     }
 
@@ -1348,8 +1351,13 @@ object StGenerator extends Generator:
     * variables, and inside `phase` that phase's inputs, which the sequencer feeds; and its
     * field tags as `reads` spells them (SIGMA F_0070). */
   private def scopeOf(unit: ProcessUnit, reads: Map[String, String], phase: Option[Phase] = None): CondScope =
-    ParamVars.scope(unit, phase, ParamVars.emIdent(unit.id, _, _), PlcIdentifiers.ident)
-      .copy(io = reads.get, clock = PermitExpr.Temporal.clockOf(unit))   // get-ok: Map.get as the lookup CondScope.io is
+    ParamVars.scope(unit, phase, emParam(unit.id, _, _), PlcIdentifiers.ident)
+      .copy(io = reads.get, clock = PermitExpr.Temporal.clockOf(unit, StDeclarations.global))   // get-ok: Map.get as the lookup CondScope.io is
+
+  /** The RETAIN variable of an equipment module's parameter, as a block that does not declare it
+    * reads or writes it (F_0093). */
+  private def emParam(unitId: String, path: String, param: String): String =
+    StDeclarations.global(ParamVars.emIdent(unitId, path, param))
 
   /** How a condition reads each tag of `cell` (SIGMA F_0070; SIGMA DesignNotes §5.53): a primitive
     * module's effective value from its `CM_*` record, a composite's channel and a tag no
@@ -1369,15 +1377,16 @@ object StGenerator extends Generator:
   /** A [[Condition]] as an IEC 61131-3 PERMIT expression (TRUE = allowed to operate), through
     * the one walk [[PermitExpr]] (SIGMA F_0126). A parameter threshold reads the variable the scope
     * names for it (SIGMA F_0004); the timer is a DINT count, compared with a REAL parameter as REAL,
-    * since IEC 61131-3 has no implicit conversion between the two. */
+    * since IEC 61131-3 has no implicit conversion between the two. What it reads outside the phase
+    * is marked as a global (F_0093). */
   private def compilePermitExpr(c: Condition, scope: CondScope): String =
     PermitExpr.compile(c, scope, PermitExpr.Dialect(
-      io          = t => scope.io(t.value).getOrElse(PlcIdentifiers.ident(t.value)),
+      io          = t => StDeclarations.global(scope.io(t.value).getOrElse(PlcIdentifiers.ident(t.value))),
       real        = GeneratedText.real,
       timer       = identity,
       timerAsReal = v => s"DINT_TO_REAL($v)",
-      fault       = PermitExpr.scopedFault(scope),
-      commLost    = PermitExpr.scopedCommLost(scope)))
+      fault       = (t, m) => StDeclarations.global(PermitExpr.scopedFault(scope)(t, m)),
+      commLost    = n => StDeclarations.global(PermitExpr.scopedCommLost(scope)(n))))
 
   /** SIGMA F_0115 — the model's text in a string literal and in a comment, as every backend writes it. */
   private def stStr(s: String): String = GeneratedText.iecString(s)

@@ -34,6 +34,11 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   parameter called `State`, or a phase parameter called `PhaseTimer` or `RequestedPhase`, in any
   case, was written beside the block's own variable, and the block did not compile. A project that
   has one is no longer generated until the parameter is renamed.
+- **Structured Text refuses a name that hides what the block needs**: a phase parameter called like
+  a tag that the phase's conditions read, or a tag called `State` that an equipment module commands.
+  The block used its own variable instead of the tag, so a condition could compare the parameter
+  where the simulation compared the tag. If a project is refused for this, rename one of the two and
+  generate again: the code generated before has the mistake.
 - A "|" or a line break in a description, an address or a condition's name no longer breaks the
   table of the I/O lists generated with the Structured Text.
 - **The generated OPC UA client connects again after an error.** In Structured Text, one failed

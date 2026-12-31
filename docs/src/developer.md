@@ -1450,7 +1450,10 @@ only in case are refused too, since IEC 61131-3 and Logix ignore it (SIGMA F_017
 `StReservedWords`, over the names it writes without a prefix or a suffix (F_0016): when a
 change writes another name bare, add it there. A model's name that a block declares for itself too,
 such as a parameter called `State`, is refused by `StDeclarations`, which reads the declarations
-from the generated text and so needs no list (F_0073).
+from the generated text and so needs no list (F_0073). It also refuses a block that uses a global
+one of its own variables hides, such as the tag `LT1` in a phase with a parameter `LT1`: when a
+change writes a global inside a block, pass its spelling through `StDeclarations.global`, which
+marks it for that check (F_0093).
 
 **The model's text reaches generated output through `GeneratedText`, never raw (SIGMA F_0115).**
 A description, a role, a state's or a condition's name is the user's text: raw in a

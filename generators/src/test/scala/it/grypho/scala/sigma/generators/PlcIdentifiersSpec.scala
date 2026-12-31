@@ -59,6 +59,44 @@ class PlcIdentifiersSpec extends AnyFunSpec with Matchers:
       generated(filled("State of charge")) should include("State_of_charge")
       generated(cell(phases = Vector(phase("State")))) should include("FB_Phase_U1_State")
 
+  describe("a tag the block's own variable hides (F_0093)"):
+
+    val go      = Map("go" -> Condition.OverThreshold(Tag("LT1"), Threshold.Literal(5)))
+    val waiting = PhaseSlot.Machine(Vector(SubStatus("a"), SubStatus("b")),
+      Vector(Transition(ConditionRef("go"), TransitionTarget.ToSubStatus("b"))))
+    def reading(tag: String, parameter: String) =
+      cell(conditions = Map("go" -> Condition.OverThreshold(Tag(tag), Threshold.Literal(5))),
+        phases = Vector(phase("fill", Parameter(parameter, "m", 0, 10)).withSlot("execute", waiting)))
+
+    it("is refused when a condition of the phase reads it, a module's or not, in any case"):
+      Seq("LT1" -> "LT1", "LT1" -> "lt1", "FT9" -> "FT9", "PhaseTimer" -> "level").foreach { (tag, parameter) =>
+        withClue(s"tag $tag, parameter $parameter: ") {
+          val message = refusal(reading(tag, parameter))
+          message should include(s"'$tag'")
+          message should include("FB_Phase_U1_fill")
+        }
+      }
+
+    it("is accepted when no condition of the phase reads it"):
+      generated(cell(conditions = go, phases = Vector(phase("fill", Parameter("LT1", "m", 0, 10))))) should include("LT1 : REAL;")
+
+    it("is refused when the parameter is called like the equipment module the phase commands"):
+      val runs = PhaseSlot.Flat(Vector(DeviceStatus(EmRef("EM1"), StateRef("run"))))
+      val em   = EquipmentModule("EM1", "em", controlModules = Vector(level), states = Vector(State("run", Vector.empty)))
+      refusal(cell(ems = Vector(em), phases = Vector(phase("fill", Parameter("U1_EM1", "m", 0, 10)).withSlot("execute", runs))))
+        .should(include("'U1_EM1' in FB_Phase_U1_fill"))
+
+    it("leaves no mark in the code it accepts"):
+      generated(reading("LT1", "level")) should (include("IF (LT1.Val_Eff > 5.0) THEN") and not include "\uFFFF")
+
+    it("is refused as a tag an equipment module commands or guards a command with"):
+      def em(output: String, guards: Vector[ConditionRef] = Vector.empty) = EquipmentModule("EM1", "em",
+        controlModules = Vector(PrimitiveCM(CmType.DO, Tag(output), "valve"), level),
+        states = Vector(State("run", Vector(Command(CmRef(Tag(output)), "open", guards = guards)))))
+      refusal(cell(ems = Vector(em("State")))) should include("FB_U1_EM1")
+      refusal(cell(ems = Vector(em("XV1", Vector(ConditionRef("go")))),
+        conditions = Map("go" -> Condition.Status(Tag("State"))))) should include("FB_U1_EM1")
+
   describe("a reserved word"):
 
     it("is refused as a phase's parameter, in any case"):
