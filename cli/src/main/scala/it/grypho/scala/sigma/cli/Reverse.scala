@@ -104,7 +104,8 @@ object Reverse:
     allDeltas.foreach { delta =>
       delta.changes.foreach { change =>
         val oldStr = change.oldState.getOrElse("(new)")
-        println(s"[~] ${delta.phaseName}/${change.outerState}/${change.emId}: $oldStr → ${change.newState}")
+        val newStr = if change.newState.isEmpty then "(removed)" else change.newState
+        println(s"[~] ${delta.phaseName}/${change.outerState}/${change.emId}: $oldStr → $newStr")
       }
     }
     println()
@@ -215,6 +216,7 @@ object Reverse:
        |
        |Delta output format:
        |  [~] <phase>/<outerState>/<em>: <oldState> → <newState>
+       |  An added line has (new) as its old state, a deleted one (removed) as its new state
        |
        |Notes:
        |  Only PhaseSlot.Flat (flat device-status) assignments are updated.

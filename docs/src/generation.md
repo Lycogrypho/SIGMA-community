@@ -213,7 +213,10 @@ paths, and hand an AO to one of its outputs with a fallback for while it is inac
 
 Every section is bracketed by `SIGMA:BEGIN` / `SIGMA:END` comments, which `sigma reverse` uses
 to read an edited phase file back into the model (the HMI's reverse-import panel does the
-same, with a preview).
+same, with a preview). It reads the lines that set an equipment module's state, with the state's
+name in the comment after them: a changed, an added and a deleted line each change the phase. A
+state with sub-statuses, a module inside another and a line without that comment are not read, and
+the project keeps what it has for them.
 
 ## Control-module records: per instance or batched
 

@@ -33,6 +33,12 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
 - **The generated OPC UA client connects again after an error.** In Structured Text, one failed
   connection or exchange stopped an interface until the PLC restarted. The client now closes its
   session, waits two seconds and connects again.
+- **Reading an edited phase file back carries a deleted assignment.** A line deleted from a state
+  was ignored when it was the only edit there, and otherwise removed from the project without a
+  word. The preview and `sigma reverse` now list it as removed, and the import removes it. A line
+  that sets a module's state in a form SIGMA does not read is listed as not readable, and the
+  project keeps the state it has. This includes the lines for a module inside another, which any
+  other edit of the same state used to remove from the project.
 - `RuntimeValueSource.stopTicking` stops the clock at once: a tick that had just started could still
   move it after the call returned.
 - **Reading an edited phase file back keeps the rest of the phase.** `sigma reverse` and the web

@@ -7,7 +7,8 @@ import it.grypho.scala.sigma.core.behavior.OuterStateRegistry
   * `normalizedEmId` is the `\w+` portion of the `<unit>_<id>.State := …` statement: the EM's
   * instance, named with its unit (SIGMA F_0110) through [[UnitNames.em]], which
   * [[PhaseDialect.emKey]] inverts.  `stateName` is taken verbatim from the
-  * trailing `(* stateName *)` comment. */
+  * trailing `(* stateName *)` comment, and is empty when the line sets the EM's state in a form
+  * that says no name: seen, not read (F_0077). */
 case class ParsedAssignment(normalizedEmId: String, stateName: String)
 
 /** All device-status assignments found in one ISA-88 outer-state block. */
@@ -60,14 +61,30 @@ object PhaseFileParser:
   /** Parse every phase file `content` holds in `dialect` (SIGMA F_0130): one for ST and SCL, every
     * unit's phase routine for L5X. All or nothing: the first that does not parse is the error. */
   def parseAll(dialect: PhaseDialect, content: String): Either[String, Vector[ParsedPhaseBlock]] =
+    readAll(dialect, content).map(_.map(assigned))
+
+  /** [[parseAll]] with what the reverse import needs besides (F_0077): a key for every state whose
+    * section is in the file, without assignments when none is there, which is how a deleted one
+    * differs from a section the file does not have; and the lines that set a state in a form not
+    * read, with an empty name. */
+  private[generators] def readAll(dialect: PhaseDialect, content: String): Either[String, Vector[ParsedPhaseBlock]] =
     dialect.phases(content) match
       case Vector() => Left(s"no ${dialect.name} phase header found — is this a generated phase file?")
       case files =>
         files.foldLeft[Either[String, Vector[ParsedPhaseBlock]]](Right(Vector.empty)) { (acc, f) =>
-          acc.flatMap(bs => parse(dialect, f).map(bs :+ _))
+          acc.flatMap(bs => read(dialect, f).map(bs :+ _))
         }
 
   def parse(dialect: PhaseDialect, content: String): Either[String, ParsedPhaseBlock] =
+    read(dialect, content).map(assigned)
+
+  /** `block` with the assignments it could read, and the states that have one. */
+  private def assigned(block: ParsedPhaseBlock): ParsedPhaseBlock =
+    block.copy(slots = block.slots.view
+      .mapValues(s => ParsedPhaseSlot(s.assignments.filter(_.stateName.nonEmpty)))
+      .filter(_._2.assignments.nonEmpty).toMap)
+
+  private def read(dialect: PhaseDialect, content: String): Either[String, ParsedPhaseBlock] =
     dialect.phaseNameOf(content) match
       case None => Left(s"no ${dialect.name} phase header found — is this a generated phase file?")
       case Some(name) =>
@@ -88,7 +105,9 @@ object PhaseFileParser:
     caseLines.foreach { line =>
       if subDepth == 0 then
         PhaseDialect.OuterStateRe.findFirstMatchIn(line) match
-          case Some(m) => currentKey = outerStateLabels.get(m.group(1))
+          case Some(m) =>
+            currentKey = outerStateLabels.get(m.group(1))
+            currentKey.foreach(key => slots = slots.updated(key, slots.getOrElse(key, Vector.empty)))
           case None =>
             dialect.assignmentOf(line) match
               case Some(a) =>

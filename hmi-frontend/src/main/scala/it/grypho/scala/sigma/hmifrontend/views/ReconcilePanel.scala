@@ -65,6 +65,7 @@ private[hmifrontend] object ReconcilePanel:
         Seq(
           "set"        -> "new",
           "overwrite"  -> "overwritten",
+          "remove"     -> "removed",
           "unchanged"  -> "unchanged",
           "unresolved" -> "unresolved (skipped)",
           "unreadable" -> "not readable (keep by hand)"
@@ -83,7 +84,7 @@ private[hmifrontend] object ReconcilePanel:
               // SIGMA F_0130 — an L5X holds every unit's phases, so its rows name theirs.
               td(if c.phase.nonEmpty then s"${c.phase} · ${c.outerState}" else c.outerState),
               td(if c.emId.nonEmpty then c.emId else "—"),
-              td(if c.current.nonEmpty then s"${c.current} → ${c.proposed}" else c.proposed),
+              td(if c.current.isEmpty || c.proposed.isEmpty then c.current + c.proposed else s"${c.current} → ${c.proposed}"),
               td(if c.detail.nonEmpty then c.detail else c.verdict)
             )
           }
@@ -109,6 +110,7 @@ private[hmifrontend] object ReconcilePanel:
   private def verdictClass(verdict: String): String = verdict match
     case "set"        => "import-set"
     case "overwrite"  => "import-overwrite"
+    case "remove"     => "import-overwrite"
     case "unchanged"  => "import-unchanged"
     case "unresolved" => "import-unknownTag"
     case "unreadable" => "import-malformed"

@@ -2606,6 +2606,8 @@
 "refusal"
 "registerBase"
 "reload-banner"
+"remove"
+"removed"
 "rename-sub-input"
 "rename-sub-wrap"
 "requested"

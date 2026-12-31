@@ -82,6 +82,74 @@ class ReversePreviewSpec extends AnyFunSpec with Matchers:
       withClue("an unresolvable line must not be counted as applicable: "):
         pv.applicable shouldBe 0
 
+  describe("an assignment deleted from the file (F_0077)"):
+
+    val line1 = "        U_01_EM_01.State := 0;  (* open *)\n"
+    val line2 = "        U_01_EM_02.State := 1;  (* closed *)\n"
+
+    def edited(from: String, to: String) =
+      val file = emitted(flatProject)
+      file should include(from)
+      file.replace(from, to)
+
+    def rows(st: String) = preview(flatProject, st).changes.filterNot(_.verdict == ReverseVerdict.Unchanged)
+
+    def applied(st: String) =
+      val (p, deltas) = StReverseGenerator(flatProject, "Plant", st, StPhaseDialect).fold(fail(_), identity)
+      (p.cells.head.units.head.phases.phases.head, deltas.flatMap(_.changes))
+
+    it("is shown and applied, alone"):
+      val st = edited(line2, "")
+      rows(st).map(r => (r.outerState, r.emId, r.current, r.proposed, r.verdict)) shouldBe
+        Vector(("execute", "EM-02", "closed", "", ReverseVerdict.Remove))
+      preview(flatProject, st).applicable shouldBe 1
+      val (phase, changes) = applied(st)
+      changes shouldBe Vector(DeltaLine("execute", "EM-02", Some("closed"), ""))
+      phase shouldBe flatPhase.withSlot("execute",
+        PhaseSlot.Flat(Vector(DeviceStatus(EmRef("EM-01"), StateRef("open")))))
+
+    it("is shown beside another change of the same state"):
+      val st = edited(line1 + line2, "        U_01_EM_01.State := 1;  (* closed *)\n")
+      rows(st).map(r => r.emId -> r.verdict) shouldBe
+        Vector("EM-01" -> ReverseVerdict.Overwrite, "EM-02" -> ReverseVerdict.Remove)
+      applied(st)._2.size shouldBe preview(flatProject, st).applicable
+
+    it("is shown when it was the state's last one"):
+      val st = edited(line1 + line2, "")
+      rows(st).map(_.verdict) shouldBe Vector(ReverseVerdict.Remove, ReverseVerdict.Remove)
+      applied(st)._1 shouldBe flatPhase.withSlot("execute", PhaseSlot.Flat())
+
+    it("is not assumed of a line that is there and cannot be read"):
+      val st = edited(line1, "        U_01_EM_01.State := 1;\n")
+      rows(st).map(r => (r.emId, r.current, r.verdict)) shouldBe Vector(("EM-01", "open", ReverseVerdict.Unreadable))
+      preview(flatProject, st).applicable shouldBe 0
+      applied(st) shouldBe (flatPhase, Vector.empty)
+      withClue("nor dropped when the state's other line changes: "):
+        applied(st.replace(line2, line2.replace("1;  (* closed *)", "0;  (* open *)")))._1
+          .execute.assignments.map(ds => ds.device.id -> ds.status.name).toSet shouldBe
+          Set("EM-01" -> "open", "EM-02" -> "open")
+
+    it("is not assumed of an inner equipment module, whose line is not read"):
+      val nested  = valve1.copy(equipmentModules = Vector(EquipmentModule("pilot", "Pilot", states = Vector(open, closed))))
+      val inner   = DeviceStatus(EmRef("EM-01/pilot"), StateRef("open"))
+      val project = SigmaProject(cells = Vector(ProcessCell("Plant", "Plant", Vector(
+        ProcessUnit("U-01", "Tank", ConditionCatalog(Map.empty), Vector(nested, valve2),
+          Phases(PhaseModelKind.StateMachine, Vector(flatPhase.withSlot("execute",
+            PhaseSlot.Flat(flatPhase.execute.assignments :+ inner)))))))))
+      val file = emitted(project)
+      file should include("pilot.State := 0;")
+      preview(project, file).applicable shouldBe 0
+      StReverseGenerator(project, "Plant", file, StPhaseDialect).map(_._1) shouldBe Right(project)
+      StReverseGenerator(project, "Plant", file.replace(line2, ""), StPhaseDialect)
+        .map(_._1.cells.head.units.head.phases.phases.head.execute.assignments) shouldBe
+        Right(Vector(DeviceStatus(EmRef("EM-01"), StateRef("open")), inner))
+
+    it("is not assumed of a state whose section is not in the file"):
+      val file = emitted(flatProject)
+      val cut  = file.replaceFirst(raw"(?s)\n    \d+:\s*\(\* Aborting \*\).*?(?=\n    \d+:)", "")
+      cut should not be file
+      rows(cut) shouldBe empty
+
   describe("what cannot be read back (M39.4)"):
 
     // Until now this was silent: a Machine slot's edits were skipped without a

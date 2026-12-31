@@ -8,7 +8,8 @@ import it.grypho.scala.sigma.persistence.SigmaProject
   * `emId` is the `EmRef.id` used in the phase model — the EM id for flat units,
   * the slot name for class-bound units.
   * `oldState` is `None` when the EM was absent from the original slot (new
-  * assignment) and `Some(name)` when its state was changed. */
+  * assignment) and `Some(name)` when its state was changed. `newState` is empty when the
+  * assignment was deleted (F_0077). */
 case class DeltaLine(outerState: String, emId: String, oldState: Option[String], newState: String)
 
 /** Summary of all changes applied by one [[StReverseGenerator]] call.
@@ -26,6 +27,8 @@ object ReverseVerdict:
   val Set        = "set"
   /** The EM had a different state; the import replaces it. */
   val Overwrite  = "overwrite"
+  /** The state's section no longer assigns the EM a state; the import removes the assignment (F_0077). */
+  val Remove     = "remove"
   /** Already matches the model — nothing to do. */
   val Unchanged  = "unchanged"
   /** The file names an EM this project cannot resolve. Reported, never invented. */
@@ -48,8 +51,8 @@ case class ReverseChangePreview(
 
 /** What importing an edited file would do, before it does any of it (M39.3).
   *
-  * `applicable` counts only the lines that would change something — `set` and
-  * `overwrite`. An `unchanged` line is noise in a list meant to be reviewed, and
+  * `applicable` counts only the lines that would change something — `set`,
+  * `overwrite` and `remove`. An `unchanged` line is noise in a list meant to be reviewed, and
   * `unresolved` / `unreadable` lines are reported precisely because they will
   * *not* be applied.
   */
@@ -113,7 +116,7 @@ object StReverseGenerator:
     files:    Vector[(String, PhaseDialect)]
   ): Either[String, (SigmaProject, Vector[ReverseGeneratorDelta])] =
     for
-      blocks  <- each(files)((content, d) => PhaseFileParser.parseAll(d, content).map(_.map(_ -> d))).map(_.flatten)
+      blocks  <- each(files)((content, d) => PhaseFileParser.readAll(d, content).map(_.map(_ -> d))).map(_.flatten)
       judged  <- each(blocks)((b, d) => buildContext(original, cellName, b.normalizedPhaseName, d)
                    .flatMap(ctx => applyBlock(original, b, ctx).map((_, delta) => (b, d, ctx, delta))))
       _       <- classConflicts(original, judged.map((_, _, ctx, delta) => (ctx, delta)))
@@ -174,7 +177,7 @@ object StReverseGenerator:
     stContent: String,
     dialect:   PhaseDialect
   ): Either[String, ReversePreview] =
-    PhaseFileParser.parseAll(dialect, stContent).flatMap { blocks =>
+    PhaseFileParser.readAll(dialect, stContent).flatMap { blocks =>
       each(blocks)(b => buildContext(original, cellName, b.normalizedPhaseName, dialect).map(ctx => ctx -> previewRows(b, ctx)))
     }.map { parts =>
       def label(ctx: PhaseCtx) = s"${original.cells(ctx.cellIdx).units(ctx.unitIdx).id}/${ctx.phaseName}"
@@ -185,16 +188,30 @@ object StReverseGenerator:
         cellName   = original.cells(parts.head._1.cellIdx).name,
         phaseName  = if parts.size == 1 then parts.head._1.phaseName else parts.map((c, _) => label(c)).mkString(", "),
         changes    = rows,
-        applicable = rows.count(r =>
-          r.verdict == ReverseVerdict.Set || r.verdict == ReverseVerdict.Overwrite)
+        applicable = rows.count(r => Applicable(r.verdict))
       )
     }
+
+  private val Applicable = Set(ReverseVerdict.Set, ReverseVerdict.Overwrite, ReverseVerdict.Remove)
+
+  /** The assignments of `current` the edited section no longer makes (F_0077). None when a line of it
+    * names a module this project does not have: that line may be the missing one, renamed, and
+    * [[apply]] refuses the file. One whose line is there and cannot be read is not missing, nor is
+    * an inner equipment module's, which no dialect reads. */
+  private def removed(current: PhaseSlot, parsed: ParsedPhaseSlot, ctx: PhaseCtx): Vector[DeviceStatus] =
+    val lookup  = ctx.emIdLookup
+    val unknown = parsed.assignments.exists(a => a.stateName.nonEmpty && !lookup.contains(a.normalizedEmId))
+    val present = parsed.assignments.flatMap(a => lookup.get(a.normalizedEmId)).toSet
+    if unknown then Vector.empty
+    else
+      val readable = lookup.values.toSet
+      current.assignments.filter(ds => readable(ds.device.id) && !present(ds.device.id))
 
   /** One phase's rows of [[preview]]. */
   private def previewRows(block: ParsedPhaseBlock, ctx: PhaseCtx): Vector[ReverseChangePreview] =
       // Driven by the *model's* Machine slots, not the parser's output: the
-      // parser emits no key at all for a Machine slot, so iterating what it
-      // returned would report nothing — which is exactly the silence M39.4 is
+      // parser returns nothing for what a Machine slot holds, so iterating it
+      // would report nothing — which is exactly the silence M39.4 is
       // about. A Machine slot is unreadable whether or not the file was edited.
       val unreadable = ctx.phase.slotsByState.toVector.sortBy(_._1).collect {
         case (outerKey, _: PhaseSlot.Machine) =>
@@ -211,8 +228,13 @@ object StReverseGenerator:
           case current =>
             val oldByEmRef = current.assignments
               .map(ds => ds.device.id -> ds.status.name).toMap
-            parsedSlot.assignments.map { case ParsedAssignment(normId, stateName) =>
+            val inFile = parsedSlot.assignments.map { case ParsedAssignment(normId, stateName) =>
               ctx.emIdLookup.get(normId) match
+                case ref if stateName.isEmpty =>
+                  ReverseChangePreview(
+                    outerKey, ref.getOrElse(normId), current = ref.fold("")(oldByEmRef.getOrElse(_, "")), proposed = "",
+                    verdict = ReverseVerdict.Unreadable,
+                    detail  = "SIGMA cannot read this line; the project keeps the state it has")
                 case None =>
                   ReverseChangePreview(
                     outerKey, normId, current = "", proposed = stateName,
@@ -226,6 +248,9 @@ object StReverseGenerator:
                     else                          ReverseVerdict.Overwrite
                   ReverseChangePreview(outerKey, refId, current, stateName, verdict)
             }
+            inFile ++ removed(current, parsedSlot, ctx).map(ds =>
+              ReverseChangePreview(outerKey, ds.device.id, ds.status.name, proposed = "", ReverseVerdict.Remove,
+                detail = "removed: the file no longer has this line"))
       }
       unreadable ++ fromFile
 
@@ -340,16 +365,19 @@ object StReverseGenerator:
               .map(ds => ds.device.id -> ds.status.name)
               .toMap
 
-            convertAssignments(parsedSlot.assignments, outerKey, ctx).map { newAssignments =>
-              val deltaLines = newAssignments.flatMap { ds =>
+            convertAssignments(parsedSlot.assignments.filter(_.stateName.nonEmpty), outerKey, ctx).map { read =>
+              val gone = removed(current, parsedSlot, ctx)
+              // What the file does not say, a line not read or an inner module's, stays (F_0077).
+              val kept = current.assignments.filterNot(ds => gone.contains(ds) || read.exists(_.device == ds.device))
+              val deltaLines = read.flatMap { ds =>
                 val refId    = ds.device.id
                 val newState = ds.status.name
                 val oldState = oldByEmRef.get(refId)
                 Option.when(!oldState.contains(newState))(
                   DeltaLine(outerKey, refId, oldState, newState)
                 )
-              }
-              if deltaLines.nonEmpty then updates :+ (outerKey, PhaseSlot.Flat(newAssignments), deltaLines)
+              } ++ gone.map(ds => DeltaLine(outerKey, ds.device.id, Some(ds.status.name), newState = ""))
+              if deltaLines.nonEmpty then updates :+ (outerKey, PhaseSlot.Flat(read ++ kept), deltaLines)
               else updates
             }
       }
