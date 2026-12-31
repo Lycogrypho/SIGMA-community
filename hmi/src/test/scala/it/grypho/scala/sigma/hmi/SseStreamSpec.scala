@@ -50,6 +50,12 @@ class SseStreamSpec extends AnyFunSpec with Matchers:
   private val cell    = ProcessCell("TestCell", "Test", Vector(unit))
   private val project = SigmaProject(cells = Vector(cell))
 
+  /** The bound of a wait for something that must happen (F_0061). The wait ends as soon as it does, so
+    * only a failure, or a machine short of processor time, gets this far. Below the 30 s after which a
+    * silent stream sends a keepalive, and its headers with it: a stream that set nothing up must not
+    * pass on that. */
+  private val MustHappenMs = 25000L
+
   /** Boots an OPC server with the fixture project and an [[HmiServer]] bridged to
     * it, both on OS-assigned ports (SIGMA §1.11), plus a second OPC client for writing. */
   private def withBridge[A](body: (Int, OpcClient, Int) => A): A = withBridgeOf(HmiApi.MaxStreams)(body)
@@ -59,12 +65,13 @@ class SseStreamSpec extends AnyFunSpec with Matchers:
     opc.start()
     opc.loadProject(project)
 
+    // Before the HMI's client, whose bound is shorter (F_0061; see RequestTimeProbe).
+    val writer = OpcTestClient(opc.endpointUrl)
+    writer.connect()
+
     val hmi = new HmiServer(project, None, port = 0, opcEndpointUrl = Some(opc.endpointUrl),
       maxEventStreams = maxStreams)
     hmi.start()
-
-    val writer = OpcTestClient(opc.endpointUrl)
-    writer.connect()
     val ns = writer.namespaceIndex(SigmaNamespace.NAMESPACE_URI)
 
     try body(hmi.boundPort, writer, ns)
@@ -138,26 +145,27 @@ class SseStreamSpec extends AnyFunSpec with Matchers:
     // could not tell that from an idle stream.
     it("sends its status line as promptly as an ordinary endpoint"):
       withBridge { (port, _, _) =>
-        def probe(path: String, waitMs: Int): String =
+        def probe(path: String): String =
           val s = new Socket("127.0.0.1", port)
           s.setSoTimeout(500)
           val out = new PrintWriter(s.getOutputStream, false)
           out.print(s"GET $path HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
           out.flush()
           val r = new BufferedReader(new InputStreamReader(s.getInputStream, StandardCharsets.UTF_8))
-          val deadline = System.nanoTime() + waitMs.toLong * 1000000L
+          val deadline = System.nanoTime() + MustHappenMs * 1000000L
           val got = Vector.newBuilder[String]
           var n = 0
-          while System.nanoTime() < deadline && n < 3 do
+          var closed = false
+          while System.nanoTime() < deadline && n < 3 && !closed do
             try
               val line = r.readLine()
-              if line != null then { got += line; n += 1 }
+              if line == null then closed = true else { got += line; n += 1 }
             catch case _: SocketTimeoutException => ()
           s.close()
           got.result().mkString(" | ")
 
-        val ordinary = probe("/api/project", 5000)
-        val stream   = probe("/api/events",  8000)
+        val ordinary = probe("/api/project")
+        val stream   = probe("/api/events")
         withClue(s"/api/project -> '$ordinary' ; /api/events -> '$stream' : "):
           ordinary should include("200")
           stream   should include("200")
@@ -172,7 +180,7 @@ class SseStreamSpec extends AnyFunSpec with Matchers:
         val allNodes = writer.browseVariables()
         val browseMs = (System.nanoTime() - t0) / 1000000L
         withClue(s"browseVariables took ${browseMs} ms for ${allNodes.size} nodes: "):
-          browseMs should be < 5000L
+          browseMs should be < MustHappenMs
 
         val sigmaNodes = allNodes.filter(_.nodeId.getNamespaceIndex.intValue == ns)
         withClue(s"${allNodes.size} variables browsed, ${sigmaNodes.size} in the SIGMA namespace: "):
@@ -221,12 +229,12 @@ class SseStreamSpec extends AnyFunSpec with Matchers:
         val heater = new NodeId(ns, "TestCell/TestCell/U-01/EM-01/HT_01")
         val first  = openStream(port, 20000)(writer.writeValue(heater, java.lang.Boolean.TRUE))
         first.statusLine should include("200")
-        val second = openStream(port, 5000)(())
+        val second = openStream(port, MustHappenMs)(())
         try second.statusLine should include("503")
         finally second.socket.close()
         // The server learns the first is gone when it next writes to it: give it frames.
         first.socket.close()
-        val deadline = System.nanoTime() + 15000L * 1000000L
+        val deadline = System.nanoTime() + MustHappenMs * 1000000L
         var status   = ""
         var on       = false
         while !status.contains("200") && System.nanoTime() < deadline do
@@ -285,12 +293,12 @@ class SseStreamSpec extends AnyFunSpec with Matchers:
       hmi.start()
       try
         hmi.sim.start("TestCell", "U-01", "fill") shouldBe Right(())
-        val first = openStream(hmi.boundPort, 10000)(())
+        val first = openStream(hmi.boundPort, MustHappenMs)(())
         try
-          awaitLine(first, 10000)(_.contains("U-01/EM-01/HT_01")) shouldBe defined
+          awaitLine(first, MustHappenMs)(_.contains("U-01/EM-01/HT_01")) shouldBe defined
           hmi.sim.stop() shouldBe Right(())
           withClue("the stream opened on the stopped run is still open: "):
-            ended(first, 5000) shouldBe true
+            ended(first, MustHappenMs) shouldBe true
         finally first.socket.close()
 
         val rename = upickle.default.write(
@@ -303,10 +311,10 @@ class SseStreamSpec extends AnyFunSpec with Matchers:
         withClue(res.body())(res.statusCode() shouldBe 200)
 
         hmi.sim.start("TestCell", "U-01", "fill") shouldBe Right(())
-        val second = openStream(hmi.boundPort, 10000)(())
+        val second = openStream(hmi.boundPort, MustHappenMs)(())
         try
           withClue("the second run's stream must carry the renamed EM's node: "):
-            awaitLine(second, 10000)(_.contains("U-01/EM-02/HT_01")) shouldBe defined
+            awaitLine(second, MustHappenMs)(_.contains("U-01/EM-02/HT_01")) shouldBe defined
         finally
           second.socket.close()
           hmi.sim.stop()
@@ -333,24 +341,26 @@ class SseStreamSpec extends AnyFunSpec with Matchers:
       writer.connect()
       val ns = writer.namespaceIndex(SigmaNamespace.NAMESPACE_URI)
       try
-        val st = openStream(hmi.boundPort, 5000) {
+        val st = openStream(hmi.boundPort, MustHappenMs) {
           writer.writeValue(new NodeId(ns, "TestCell/TestCell/U-01/packml/Command/CntrlCmd"), java.lang.Integer.valueOf(7))
         }
         try
-          // Everything the stream delivers, so a failure says whether nothing
+          // Everything the stream delivers until the frame, so a failure says whether nothing
           // arrived, the stream closed, or frames flowed without this node.
-          val deadline = System.nanoTime() + 15000L * 1000000L
+          def wanted(l: String) = l.contains("packml/Command/CntrlCmd") && l.contains("\"value\":7")
+          val deadline = System.nanoTime() + MustHappenMs * 1000000L
           val seen     = Vector.newBuilder[String]
           var closed   = false
-          while !closed && System.nanoTime() < deadline do
+          var found    = false
+          while !closed && !found && System.nanoTime() < deadline do
             try
               val line = st.reader.readLine()
-              if line == null then closed = true else seen += line
+              if line == null then closed = true else { seen += line; found = wanted(line) }
             catch case _: SocketTimeoutException => ()
           val lines = seen.result()
           withClue(s"closed=$closed headers=[${st.headers.mkString(" | ")}] " +
                    s"frames=${lines.count(_.startsWith("data:"))} first=[${lines.take(12).mkString(" || ")}]: "):
-            lines.exists(l => l.contains("packml/Command/CntrlCmd") && l.contains("\"value\":7")) shouldBe true
+            found shouldBe true
         finally st.socket.close()
       finally
         try writer.disconnect() catch case _: Exception => ()

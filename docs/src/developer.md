@@ -589,6 +589,11 @@ Both must be handled everywhere a slot is consumed.
 clock by exactly its period, so runs are reproducible. Timers advance only on
 tick-driven steps — an operator command must not inflate a timer.
 
+**A test's wait for something that must happen is generous, and ends as soon as it happens (F_0061).**
+Its bound catches a hang; it does not measure speed. A bound of a few seconds fails when the machine
+is short of processor time, which says nothing about the code. A limit on work done is a limit on
+the thread's own processor time, as `ConditionExpansionSpec` sets (F_0060).
+
 **Never hard-code a TCP port in a test (SIGMA §5.17).** Bind `port = 0` and read the
 port back (`OpcServer.boundPort`, `HmiServer.boundPort`). A server that must know its port before
 it binds takes `OpcServer.freePort()`, never a closed `ServerSocket(0)`, whose port the system
