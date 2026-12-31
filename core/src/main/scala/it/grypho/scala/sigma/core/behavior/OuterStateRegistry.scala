@@ -131,6 +131,11 @@ object OuterStateRegistry:
     * `generators` — each would otherwise spell the state itself. */
   val resetKey: String = "resetting"
 
+  /** The state whose sub-status survives being left (F_0074): entered again after a Hold or a
+    * Suspend, it resumes where it was, and [[resetKey]] is what clears it. Every other state starts
+    * from its first sub-status each time it is entered. Here for the reason [[resetKey]] is. */
+  val resumeKey: String = "execute"
+
   /** The PLC number emitted for `key`.
     *
     * Throws for an unknown key, deliberately: a generator asking for a state that

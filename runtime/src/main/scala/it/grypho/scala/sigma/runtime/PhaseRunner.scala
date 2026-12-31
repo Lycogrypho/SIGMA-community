@@ -101,15 +101,20 @@ object PhaseRunner:
 
     val stateKey  = phaseStateKey(candidateState)
     val slot      = slotForState(phase, candidateState)
-    val activeSub = snapshot.activeSubStatuses.get(stateKey)
+    val entered   = candidateState != snapshot.phaseState
+    val subs      = if entered then entering(snapshot.activeSubStatuses, stateKey) else snapshot.activeSubStatuses
+    val activeSub = subs.get(stateKey)
+
+    // Zeroed on the way in, so the tick that enters a state is the first it counts there (F_0074).
+    val timersIn =
+      if entered && (startsOver(phase, stateKey) || startsOver(phase, phaseStateKey(snapshot.phaseState)))
+      then zeroSubstateTimers(phase, snapshot.timerCounts)
+      else snapshot.timerCounts
 
     // Increment timers before evaluating conditions so TimerOver fires at the right tick.
     val incrementedTimers =
-      if advanceTimers then
-        incrementTimerCounts(
-          phase, snapshot.timerCounts, candidateState, activeSub, snapshot.activeSubStatuses
-        )
-      else snapshot.timerCounts
+      if advanceTimers then incrementTimerCounts(phase, timersIn, candidateState)
+      else timersIn
 
     val (activations, newSub, outerKey, targetPhase) =
       PhaseInnerExecutor.step(slot, activeSub, conditionCatalog, signals, elapsedMs, params,
@@ -124,7 +129,7 @@ object PhaseRunner:
 
     val (finalState, finalActivations, finalSubs) =
       if handoff.isDefined then
-        (PhaseState.Complete, activations, updateSubs(snapshot.activeSubStatuses, stateKey, None))
+        (PhaseState.Complete, activations, updateSubs(subs, stateKey, None))
       else outerKey match
         case Some(key) if inStableState =>
           outerKeyToState(key) match
@@ -134,20 +139,19 @@ object PhaseRunner:
                 case PhaseSlot.Flat(a) => a.map(ds => EmActivation.active(ds.device.id, ds.status.name))
                 case PhaseSlot.Machine(subs, _) =>
                   subs.headOption.toVector.flatMap(_.assignments.map(ds => EmActivation.active(ds.device.id, ds.status.name)))
-              val clearedSubs = updateSubs(snapshot.activeSubStatuses, stateKey, None)
+              val clearedSubs = entering(updateSubs(subs, stateKey, None), key)
               (next, nextActivations, clearedSubs)
             case None =>
-              (candidateState, activations, updateSubs(snapshot.activeSubStatuses, stateKey, newSub))
+              (candidateState, activations, updateSubs(subs, stateKey, newSub))
         case _ =>
-          (candidateState, activations, updateSubs(snapshot.activeSubStatuses, stateKey, newSub))
+          (candidateState, activations, updateSubs(subs, stateKey, newSub))
 
     // Reset all timers in the registry's reset state — Resetting; otherwise zero
     // any sub-status timer whose sub-status moved this tick (SIGMA §1.21). The key, not
     // the enum case, so the generators and the PackTags accumulators share it.
     val finalTimers =
       if finalState.toString.toLowerCase == OuterStateRegistry.resetKey then phase.timers.map(_.name -> 0).toMap
-      else resetMovedSubstateTimers(phase, incrementedTimers, stateKey,
-                                    snapshot.activeSubStatuses, finalSubs)
+      else resetMovedSubstateTimers(phase, incrementedTimers, stateKey, subs, finalSubs)
 
     val next = RuntimeSnapshot(finalState, finalActivations, signals, elapsedMs,
       snapshot.cmOutputs, finalSubs, finalTimers, mode.name, refusal)
@@ -219,9 +223,7 @@ object PhaseRunner:
   private def incrementTimerCounts(
       phase:       Phase,
       counts:      Map[String, Int],
-      state:       PhaseState,
-      activeSub:   Option[String],
-      allSubs:     Map[String, String]
+      state:       PhaseState
   ): Map[String, Int] =
     val key = phaseStateKey(state)
     if key.isEmpty then counts
@@ -246,6 +248,22 @@ object PhaseRunner:
       case _: PhaseSlot.Machine => true
       case _                    => false
 
+  /** `subs` as they are once `key` is entered (F_0074): without that state's own, so that it starts
+    * from its first, unless it is the one that resumes; Resetting clears that one too. */
+  private def entering(subs: Map[String, String], key: String): Map[String, String] =
+    if key == OuterStateRegistry.resetKey then subs - key - OuterStateRegistry.resumeKey
+    else if key == OuterStateRegistry.resumeKey then subs
+    else subs - key
+
+  /** Whether `key` has sub-statuses and starts them over each time. Every machine of a phase shares
+    * the sub-status timers, so they are zeroed when such a state is entered, and when it is left:
+    * Execute would otherwise resume with the time spent in Held (F_0074). */
+  private def startsOver(phase: Phase, key: String): Boolean =
+    key != OuterStateRegistry.resumeKey && isMachine(phase, key)
+
+  private def zeroSubstateTimers(phase: Phase, counts: Map[String, Int]): Map[String, Int] =
+    counts ++ phase.timers.collect { case t if t.kind == TimerKind.SubstateDuration => t.name -> 0 }
+
   /** Zero every sub-status timer whose sub-status changed this tick (SIGMA §1.21).
     *
     * "How long have we been in *this* sub-status" is what the kind means and what
@@ -253,12 +271,12 @@ object PhaseRunner:
     * runtime counted straight through a change until then, which is what a
     * `StateDuration` timer already measures — the two kinds were the same thing.
     *
-    * Entering the first sub-status is **not** a change: `None → Some(x)` is the
-    * timer starting, so the tick that enters a machine slot counts as one tick in
-    * it rather than resetting to zero. *Leaving* one is — a phase that exits the
-    * machine and comes back re-enters at the first sub-status, in the runtime and
-    * in every backend alike, so carrying the old count across would report time
-    * the machine did not spend there.
+    * Entering the first sub-status is **not** a change: it is the timer starting, so
+    * the tick that enters a machine slot counts as one tick in it rather than
+    * resetting to zero; one that moves on, or out, in that same tick is (F_0074).
+    * *Leaving* through a transition is a change too: the machine starts over when the
+    * phase comes back, so carrying the old count across would report time it did not
+    * spend there. Leaving by a command is [[startsOver]]'s.
     */
   private def resetMovedSubstateTimers(
       phase:  Phase,
@@ -267,13 +285,11 @@ object PhaseRunner:
       before: Map[String, String],
       after:  Map[String, String]
   ): Map[String, Int] =
-    val moved = (before.get(key), after.get(key)) match
-      case (Some(was), Some(now)) => was != now
-      case (Some(_),   None)      => true   // left the machine
-      case _                      => false  // starting, or never in one
-    if !moved then counts
-    else phase.timers.foldLeft(counts): (acc, timer) =>
-      if timer.kind == TimerKind.SubstateDuration then acc + (timer.name -> 0) else acc
+    val first = phase.slot(key) match
+      case PhaseSlot.Machine(subStatuses, _) => subStatuses.headOption.map(_.name)
+      case _                                 => None
+    val moved = before.get(key).orElse(first).exists(was => !after.get(key).contains(was))
+    if moved then zeroSubstateTimers(phase, counts) else counts
 
   private def updateSubs(subs: Map[String, String], key: String, newSub: Option[String]): Map[String, String] =
     if key.isEmpty then subs

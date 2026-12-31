@@ -146,7 +146,7 @@ A phase says what each PackML state commands; every state is a builder of its ow
 | `wire("phaseParam" -> "emParam", …)` | phase parameter → EM parameter | — | — |
 | `phaseParams(parameter(…), …)` | the phase's own parameters | — | names unique in the phase |
 | `machine("state")(machineSlot(…)(…))` | an inner state machine bound to one outer state | — | — |
-| `machineSlot(subStatuses*)(transitions*)` | `PhaseSlot.Machine` | first sub-status is the entry | — |
+| `machineSlot(subStatuses*)(transitions*)` | `PhaseSlot.Machine` | first sub-status is the entry | `execute` resumes where it was after a Hold or a Suspend; Resetting restarts it |
 | `subStatus("name")(devices*)` | one step of an inner machine | — | — |
 | `transition(condRef("c"), target)` | a guarded arc; the first true arc fires | — | — |
 | `toSubStatus("name")` / `toOuterState("key")` | transition targets | outer-state key, lower case | key must be one of the seventeen |
@@ -154,7 +154,7 @@ A phase says what each PackML state commands; every state is a builder of its ow
 | `timers(timer(…), …)` | the phase's timers | — | — |
 | `timer("name", phaseDuration)` | counts while the phase runs: the ten states from `Starting` through the Hold and Suspend families | — | not in `Stopped`, `Idle`, `Complete`, `Aborted`, `Resetting` (zeroed there), `Stopping`, `Clearing` |
 | `timer("name", stateDuration("held"))` | counts in the named state only | — | — |
-| `timer("name", substateDuration)` | time in the current sub-status of any machine slot | — | restarts at each sub-status change and on leaving the machine |
+| `timer("name", substateDuration)` | time in the current sub-status of any machine slot | — | restarts at each sub-status change and on leaving the machine; pauses while `execute` is held or suspended, unless a state between has sub-statuses |
 
 | State builder | PackML number | Kind | Advances to |
 |---|---|---|---|

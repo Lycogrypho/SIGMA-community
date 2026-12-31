@@ -281,6 +281,75 @@ class PhaseRunnerSpec extends AnyFunSpec with Matchers:
       val flat = RuntimeSnapshot(PhaseState.Aborting, Vector.empty, SignalMap.empty, 0L)
       tick(flat, advance = false).timerCounts.getOrElse("inSub", 0) shouldBe 0
 
+  // ── The sub-status a state is entered at (F_0074) ───────────────────────────
+
+  describe("PhaseRunner.step — entering a state with sub-statuses (F_0074)"):
+
+    def once(p: Phase, s: RuntimeSnapshot, cmd: Option[PhaseCommand] = None, advance: Boolean = false) =
+      PhaseRunner.step(p, s, cmd, SignalMap.of("XZ-01" -> (if advance then 1.0 else 0.0)), 0L, subCatalog)
+
+    // Each command, then the states that advance by themselves, up to a stable one.
+    def through(p: Phase, s: RuntimeSnapshot, cmds: PhaseCommand*): RuntimeSnapshot =
+      cmds.foldLeft(s)((at, c) =>
+        Iterator.iterate(once(p, at, Some(c)))(once(p, _))
+          .dropWhile(x => PhaseStateMachine.autoNext(x.phaseState).isDefined).next())
+
+    def ticks(p: Phase, s: RuntimeSnapshot, n: Int): RuntimeSnapshot =
+      Iterator.iterate(s)(once(p, _)).drop(n).next()
+
+    def sub(s: RuntimeSnapshot, key: String)  = s.activeSubStatuses.get(key)
+    def count(s: RuntimeSnapshot): Int        = s.timerCounts.getOrElse("inSub", 0)
+
+    // In Execute's second sub-status for three ticks.
+    def second(p: Phase) = ticks(p, once(p, execSnap, advance = true), 3)
+
+    val sequence = subTimed.execute
+    val withHeld = subTimed.withSlot("held", sequence)
+
+    it("starts Execute again from the first sub-status after an Abort, a Stop"):
+      sub(second(subTimed), "execute") shouldBe Some("second")
+      Vector(Vector(PhaseCommand.Abort, PhaseCommand.Clear), Vector(PhaseCommand.Stop)).foreach { down =>
+        val again = through(subTimed, second(subTimed), (down ++ Vector(PhaseCommand.Reset, PhaseCommand.Start))*)
+        withClue(s"$down: ") {
+          again.phaseState shouldBe PhaseState.Execute
+          sub(again, "execute") shouldBe Some("first")
+          count(again) shouldBe 1
+        }
+      }
+
+    it("resumes Execute where it was after a Hold, its timer included"):
+      val held = through(subTimed, second(subTimed), PhaseCommand.Hold)
+      count(held) shouldBe 3
+      val back = through(subTimed, held, PhaseCommand.Unhold)
+      sub(back, "execute") shouldBe Some("second")
+      count(back) shouldBe 4
+
+    it("starts Held from its first sub-status at every Hold, and counts from there"):
+      val once1 = once(withHeld, through(withHeld, second(withHeld), PhaseCommand.Hold), advance = true)
+      sub(once1, "held") shouldBe Some("second")
+      val twice = through(withHeld, once1, PhaseCommand.Unhold, PhaseCommand.Hold)
+      twice.phaseState shouldBe PhaseState.Held
+      sub(twice, "held") shouldBe Some("first")
+      count(twice) shouldBe 1
+
+    it("does not hand Held's count to the sub-status Execute resumes"):
+      val back = through(withHeld, ticks(withHeld, through(withHeld, second(withHeld), PhaseCommand.Hold), 10),
+        PhaseCommand.Unhold)
+      sub(back, "execute") shouldBe Some("second")
+      count(back) shouldBe 1
+
+    it("nor that of a state left by the automatic advance"):
+      val p = subTimed.withSlot("unholding", sequence)
+      count(through(p, second(p), PhaseCommand.Hold, PhaseCommand.Unhold)) shouldBe 1
+
+    it("starts from the first the state a transition leads to"):
+      val p = withHeld.withSlot("execute", PhaseSlot.Machine(Vector(SubStatus("first")),
+        Vector(Transition(ConditionRef("advance"), TransitionTarget.ToOuterState("held")))))
+      val was  = execSnap.copy(activeSubStatuses = Map("held" -> "second"))
+      val held = once(p, was, advance = true)
+      held.phaseState shouldBe PhaseState.Held
+      sub(once(p, held), "held") shouldBe Some("first")
+
   // ── Unit modes (M42.12) ────────────────────────────────────────────────────
 
   describe("PhaseRunner.step — the mode in force restricts and gates commands"):

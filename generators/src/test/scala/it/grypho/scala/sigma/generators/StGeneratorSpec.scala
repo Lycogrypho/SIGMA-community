@@ -738,6 +738,44 @@ class StGeneratorSpec extends AnyFunSpec with Matchers:
           file should include(s"                IF TT_01.Val_Eff THEN ${moves}SubState_${s.label} := 0;  (* ")
         }
 
+    // F_0074 — a command wrote State alone, so a phase aborted in the middle of its sequence started
+    // again from there.
+    describe("entering a state (F_0074)"):
+      val sequence = machinePhase.execute
+      def source(phase: Phase): String =
+        val unit = machineUnit.copy(phases = Phases(PhaseModelKind.StateMachine, Vector(phase)))
+        phaseFile("MachineCell", "machine-phase",
+          SigmaProject(cells = Vector(ProcessCell("MachineCell", "MC", Vector(unit)))))
+      def branch(file: String, label: String): String =
+        val from = file.indexOf(s"(* $label *)\n")
+        file.slice(from, file.indexOf("\n\n", from))
+      lazy val out = source(machinePhase.withSlot("held", sequence).withSlot("aborting", sequence)
+        .copy(timers = Vector(PhaseTimer("step", TimerKind.SubstateDuration), PhaseTimer("run", TimerKind.PhaseDuration))))
+
+      it("clears its sub-status and the sub-status timers, by a command and by the automatic advance"):
+        branch(out, "Execute") should include(
+          "THEN State := 8; SubState_Aborting := 0; timer_step := 0; END_IF  (* → Aborting *)")
+        branch(out, "Holding") should include("        State := 11; SubState_Held := 0; timer_step := 0;\n")
+
+      it("does not clear Execute's, which resumes after a Hold: Resetting clears it"):
+        out should not include "State := 6; SubState_Execute"
+        branch(out, "Unholding") should include("        State := 6;\n")
+        branch(out, "Resetting") should include("        SubState_Execute := 0;\n")
+
+      it("clears the timers when a state that used them is left, so Execute does not resume with its count"):
+        branch(out, "Held") should include("THEN State := 12; timer_step := 0; END_IF  (* → Unholding *)")
+        branch(out, "Held") should include("THEN State := 8; SubState_Aborting := 0; timer_step := 0; END_IF")
+        branch(out, "Aborting") should endWith("        State := 9; timer_step := 0;")
+
+      it("leaves the timers alone when Execute is left for a state without sub-statuses"):
+        branch(out, "Execute") should include("THEN State := 10; END_IF")
+
+      it("clears the sub-status a transition leads to"):
+        val toHeld = PhaseSlot.Machine(Vector(SubStatus("a")),
+          Vector(Transition(ConditionRef("ready"), TransitionTarget.ToOuterState("held"))))
+        source(machinePhase.withSlot("execute", toHeld).withSlot("held", sequence)) should include(
+          "THEN State := 11; SubState_Held := 0; SubState_Execute := 0;  (* → held *)")
+
     it("inner CASE closes with END_CASE"):
       machineFile should include("END_CASE")
 

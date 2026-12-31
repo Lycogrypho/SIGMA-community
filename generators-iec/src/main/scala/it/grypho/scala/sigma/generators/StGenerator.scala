@@ -697,7 +697,10 @@ object StGenerator extends Generator:
       * Emitted *after* any auto-advance assignment so a command wins over it —
       * an abort raised during Starting must not be overwritten by the advance
       * into Execute. Arcs no mode keeps produce no line at all. */
-    def cmds(key: String): Unit = sb ++= commandBlock(key, modes, scope)
+    def cmds(key: String): Unit = sb ++= commandBlock(ph, key, modes, scope)
+
+    /** The automatic advance from `key` to `next`. */
+    def advance(key: String, next: String): Unit = sb ++= s"        State := ${n(next)};${onEntry(ph, key, next)}\n"
 
     // 1.21 - zeroed wherever the sub-status is reassigned, so the timer reads
     // time in the *current* sub-status rather than since the machine started.
@@ -705,47 +708,49 @@ object StGenerator extends Generator:
 
     // Clearing (auto-advance): the way out of Aborted, then → Stopped
     branch("clearing")
-    appendSlot(ph.slot("clearing"), lbl("clearing"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.slot("clearing"), lbl("clearing"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "clearing", sb)
-    sb ++= s"        State := ${n("stopped")};\n"
+    advance("clearing", "stopped")
     cmds("clearing")
     sb ++= "\n"
 
     // Stopped (stable): Reset → Resetting, Abort → Aborting
     branch("stopped")
-    appendSlot(ph.slot("stopped"), lbl("stopped"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.slot("stopped"), lbl("stopped"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "stopped", sb)
     cmds("stopped")
     sb ++= "\n"
 
     // Resetting (auto-advance): EM assignments, reset timers, then → Idle
     branch("resetting")
-    appendSlot(ph.resetting, lbl("resetting"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.resetting, lbl("resetting"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "resetting", sb)
     sb ++= "        PhaseTimer := 0;\n"
     ph.timers.foreach { t => sb ++= s"        ${PhaseTimers.varName(t)} := 0;\n" }
-    sb ++= s"        State := ${n("idle")};\n"
+    // F_0074 — the one sub-status that entering its state does not clear.
+    subStateOf(ph, OuterStateRegistry.resumeKey).foreach(v => sb ++= s"        $v := 0;\n")
+    advance("resetting", "idle")
     cmds("resetting")
     sb ++= "\n"
 
     // Idle (stable): Start → Starting, Abort → Aborting
     branch("idle")
-    appendSlot(ph.slot("idle"), lbl("idle"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.slot("idle"), lbl("idle"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "idle", sb)
     cmds("idle")
     sb ++= "\n"
 
     // Starting (auto-advance): EM assignments, then → Execute
     branch("starting")
-    appendSlot(ph.starting, lbl("starting"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.starting, lbl("starting"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "starting", sb)
-    sb ++= s"        State := ${n("execute")};\n"
+    advance("starting", "execute")
     cmds("starting")
     sb ++= "\n"
 
     // Execute (stable): EM assignments + tick counters + command transitions
     branch("execute")
-    appendSlot(ph.execute, lbl("execute"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.execute, lbl("execute"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "execute", sb)
     sb ++= "        IF Tick_1s THEN PhaseTimer := PhaseTimer + 1; END_IF\n"
     cmds("execute")
@@ -753,87 +758,87 @@ object StGenerator extends Generator:
 
     // Stopping (auto-advance): the controlled way down, then → Stopped
     branch("stopping")
-    appendSlot(ph.slot("stopping"), lbl("stopping"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.slot("stopping"), lbl("stopping"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "stopping", sb)
-    sb ++= s"        State := ${n("stopped")};\n"
+    advance("stopping", "stopped")
     cmds("stopping")
     sb ++= "\n"
 
     // Completing (auto-advance): EM assignments, then → Complete
     branch("completing")
-    appendSlot(ph.completing, lbl("completing"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.completing, lbl("completing"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "completing", sb)
-    sb ++= s"        State := ${n("complete")};\n"
+    advance("completing", "complete")
     cmds("completing")
     sb ++= "\n"
 
     // Complete (stable): waiting for recipe controller. Emitted with no body —
     // the state that most visibly has nowhere to put logic, which M42 fixes.
     branch("complete")
-    appendSlot(ph.slot("complete"), lbl("complete"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.slot("complete"), lbl("complete"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "complete", sb)
     cmds("complete")
     sb ++= "\n"
 
     // Aborting (auto-advance): EM assignments, then → Aborted
     branch("aborting")
-    appendSlot(ph.aborting, lbl("aborting"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.aborting, lbl("aborting"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "aborting", sb)
-    sb ++= s"        State := ${n("aborted")};\n"
+    advance("aborting", "aborted")
     cmds("aborting")
     sb ++= "\n"
 
     // Aborted (stable): Clear → Clearing
     branch("aborted")
-    appendSlot(ph.slot("aborted"), lbl("aborted"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.slot("aborted"), lbl("aborted"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "aborted", sb)
     cmds("aborted")
     sb ++= "\n"
 
     // Holding (auto-advance): EM assignments, then → Held
     branch("holding")
-    appendSlot(ph.holding, lbl("holding"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.holding, lbl("holding"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "holding", sb)
-    sb ++= s"        State := ${n("held")};\n"
+    advance("holding", "held")
     cmds("holding")
     sb ++= "\n"
 
     // Held (stable): Unhold → Unholding, Abort → Aborting. PackML resumes into
     // Execute rather than restarting, so the starting slot does not run again.
     branch("held")
-    appendSlot(ph.held, lbl("held"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.held, lbl("held"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "held", sb)
     cmds("held")
     sb ++= "\n"
 
     // Unholding (auto-advance): back to production
     branch("unholding")
-    appendSlot(ph.slot("unholding"), lbl("unholding"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.slot("unholding"), lbl("unholding"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "unholding", sb)
-    sb ++= s"        State := ${n("execute")};\n"
+    advance("unholding", "execute")
     cmds("unholding")
     sb ++= "\n"
 
     // Suspending (auto-advance): external cause, then → Suspended
     branch("suspending")
-    appendSlot(ph.slot("suspending"), lbl("suspending"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.slot("suspending"), lbl("suspending"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "suspending", sb)
-    sb ++= s"        State := ${n("suspended")};\n"
+    advance("suspending", "suspended")
     cmds("suspending")
     sb ++= "\n"
 
     // Suspended (stable): Unsuspend → Unsuspending, Abort → Aborting
     branch("suspended")
-    appendSlot(ph.slot("suspended"), lbl("suspended"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.slot("suspended"), lbl("suspended"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "suspended", sb)
     cmds("suspended")
     sb ++= "\n"
 
     // Unsuspending (auto-advance): back to production
     branch("unsuspending")
-    appendSlot(ph.slot("unsuspending"), lbl("unsuspending"), emStateIndex, scope, sb, phaseIdx, subTimerVars)
+    appendSlot(ph.slot("unsuspending"), lbl("unsuspending"), emStateIndex, scope, sb, phaseIdx, subTimerVars, clearedOnEntry(ph, _))
     appendTimerIncrements(ph, "unsuspending", sb)
-    sb ++= s"        State := ${n("execute")};\n"
+    advance("unsuspending", "execute")
     cmds("unsuspending")
     sb ++= "\n"
 
@@ -859,6 +864,7 @@ object StGenerator extends Generator:
     * An arc no declared mode keeps emits nothing.
     */
   private def commandBlock(
+      ph:       Phase,
       stateKey: String,
       modes:    Vector[UnitMode],
       scope:    CondScope
@@ -875,7 +881,7 @@ object StGenerator extends Generator:
             ms.map(m => s"UnitMode = ${PackTagsEmit.modeConst(m)}").mkString("(", " OR ", ")"))
           val test = (Vector(s"CntrlCmd = CMD_${arc.command.toUpperCase}") ++ modeTest ++ guard)
             .mkString(" AND ")
-          sb ++= s"        IF $test THEN State := ${OuterStateRegistry.index(arc.to)}; END_IF" +
+          sb ++= s"        IF $test THEN State := ${OuterStateRegistry.index(arc.to)};${onEntry(ph, stateKey, arc.to)} END_IF" +
                  s"  (* → ${OuterStateRegistry.label(arc.to)} *)\n"
         }
     }
@@ -1010,6 +1016,24 @@ object StGenerator extends Generator:
       case (key, _: PhaseSlot.Machine) => s"${subStateVarName(key)} : INT := 0;"
     }
 
+  /** The variable of `stateKey`'s sub-status, when the state has a machine. */
+  private def subStateOf(ph: Phase, stateKey: String): Option[String] = ph.slot(stateKey) match
+    case _: PhaseSlot.Machine => Some(subStateVarName(stateKey))
+    case _                    => None
+
+  /** The sub-status that entering `stateKey` clears (F_0074): its own, unless it is the state that
+    * resumes after a Hold or a Suspend, which Resetting clears. */
+  private def clearedOnEntry(ph: Phase, stateKey: String): Option[String] =
+    subStateOf(ph, stateKey).filter(_ => stateKey != OuterStateRegistry.resumeKey)
+
+  /** What follows a write of `State` that leaves `from` for `to`, as `PhaseRunner` has it (F_0074): the
+    * sub-status `to` starts over, and the sub-status timers when either state starts its own over,
+    * since every machine of the phase counts in the same ones. */
+  private def onEntry(ph: Phase, from: String, to: String): String =
+    val entered = clearedOnEntry(ph, to)
+    val timers  = entered.orElse(clearedOnEntry(ph, from)).fold(Vector.empty)(_ => PhaseTimers.substateVarNames(ph))
+    (entered.toVector ++ timers).map(v => s" $v := 0;").mkString
+
   private def appendTimerIncrements(ph: Phase, stateKey: String, sb: StringBuilder): Unit =
     val relevant = PhaseTimers.runningIn(ph, stateKey)
     if relevant.nonEmpty then
@@ -1023,15 +1047,17 @@ object StGenerator extends Generator:
     *
     * Passed in rather than derived here because a slot does not know its phase.
     * Empty for a phase that declares none, which is every phase that did not use
-    * the kind - so the emitted output is unchanged for them. */
+    * the kind - so the emitted output is unchanged for them. `entered` is the sub-status that
+    * entering a state clears (F_0074). */
   private def appendSlot(
       slot:         PhaseSlot,
       outerLabel:   String,
       emStateIndex: UnitEms,
       scope:        CondScope,
       sb:           StringBuilder,
-      phaseIdx:     Map[String, Int] = Map.empty,
-      subTimers:    Vector[String]   = Vector.empty
+      phaseIdx:     Map[String, Int],
+      subTimers:    Vector[String],
+      entered:      String => Option[String]
   ): Unit =
     val subReset = subTimers.map(v => s" $v := 0;").mkString
     // A transitional state advances by itself: an exit there restarts its sub-statuses and moves
@@ -1071,7 +1097,8 @@ object StGenerator extends Generator:
               case TransitionTarget.ToSubStatus(name) =>
                 subIdx.get(name).map(ni => s"$subVar := $ni;" -> name)
               case TransitionTarget.ToOuterState(key) =>
-                outerStateIdx.get(key).map(oi => exit(s"State := $oi; ") -> key)
+                val cleared = entered(key).filter(_ != subVar).fold("")(v => s"$v := 0; ")
+                outerStateIdx.get(key).map(oi => exit(s"State := $oi; $cleared") -> key)
               case TransitionTarget.ToPhase(name) =>
                 // Mirrors PhaseRunner.stepWithHandoff: settle to Complete, clear the
                 // sub-status, and raise RequestedPhase for the unit's sequencer to act on.

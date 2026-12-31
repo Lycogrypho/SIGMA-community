@@ -856,10 +856,23 @@ another sub-status, leaving to another outer state, handing off to another phase
 which needs no second variable per slot and no edge detection. The runtime does
 the same by comparing the sub-status before and after the step.
 
-Entering the first sub-status is **not** a change: `None → Some(x)` starts the
-timer, so the tick that enters a machine slot counts as one tick in it. *Leaving*
-is, because re-entry always starts at sub-status 0 in every backend, and carrying
-the old count across would report time the machine did not spend there.
+Entering the first sub-status is **not** a change: it starts the timer, so the
+tick that enters a machine slot counts as one tick in it.
+
+**A state starts from its first sub-status each time it is entered; Execute alone
+resumes, and Resetting clears it (F_0074).** Entered means by a command, by the
+automatic advance or by an inner transition. So after a Hold or a Suspend, Execute
+goes on where it was, and after an Abort, a Stop or a Complete it starts again. The
+resuming state is `OuterStateRegistry.resumeKey`, read by the runtime and the
+generators. Generated code gets it by writing `SubState_X := 0;` after every write
+of `State` that enters X, and `SubState_Execute := 0;` in Resetting. Until F_0074
+only a machine's own transitions cleared its sub-status, so a phase aborted at its
+third step started again there.
+
+All the machines of a phase count in the same `SubstateDuration` timers, so these
+are zeroed when such a state is entered **and when it is left**: otherwise Execute
+would resume with the time spent in Held, and a dwell of ten seconds end at once.
+Execute keeps its count across a Hold only when no state between has sub-statuses.
 
 Three definitions of one feature is what this cost. The kind was accepted by the
 model, counted by the runtime under a *fourth* rule — any sub-status active, never

@@ -172,6 +172,8 @@ OuterStateRegistry.all.map(s => s"${s.plcIndex}:${s.key}").mkString(" ")
 Transitional states (`starting`, `aborting`, …) run their slot and advance on their own; stable
 ones wait for a command. A transition of an inner state machine to an outer state or to another
 phase therefore acts only in a stable state; in a transitional one it restarts the sub-statuses.
+A state starts from its first sub-status each time it is entered, except `execute`: after a Hold or
+a Suspend it resumes where it was, and it starts again after a Reset.
 Which command leaves which state is `CommandRegistry`:
 
 ```scala mdoc

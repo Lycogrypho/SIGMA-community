@@ -16,6 +16,12 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   Clearing, Stopped, Idle, Suspended, Stopping, Aborted, Unholding, Suspending, Unsuspending or
   Complete used a `SubState_…` variable it did not declare, and did not compile. A phase with
   several machines now declares their variables in the order of the PackML state numbers.
+- **A phase that was stopped starts its sequence again from the beginning**, in the simulation and in
+  Structured Text. A phase aborted, stopped or completed in the middle of its sub-statuses started
+  again from there after Reset and Start. Every state now starts from its first sub-status when it is
+  entered; `execute` alone resumes, after a Hold or a Suspend, and Resetting clears it. A timer of
+  the current sub-status no longer carries the time spent in one state into another. **Generate
+  your phases again**, and check any that relied on continuing after an Abort or a Stop.
 - **Structured Text takes a phase's inner transitions as the simulation does.** When two
   transitions of a sub-status machine held in the same scan, the PLC took the last one, or parts
   of both, and the simulation the first; the generated code now takes the first. A hand-off to
