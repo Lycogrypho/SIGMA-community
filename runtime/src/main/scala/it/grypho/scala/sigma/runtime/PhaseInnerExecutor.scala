@@ -5,13 +5,10 @@ import it.grypho.scala.sigma.core.behavior.{ConditionCatalog, ConditionRef, Devi
 /** Resolves the active [[EmActivation]] vector for a `Phase` in a given
   * [[PhaseState]].
   *
-  * Each ISA-88 outer state that carries active EM behaviour has a corresponding
-  * field on `Phase` (`execute`, `aborting`, etc.).  This object maps the current
-  * state to that field and converts each `DeviceStatus` entry to an [[EmActivation]].
-  *
-  * The six stable wait states (Stopped, Idle, Complete, Aborted) carry no device
-  * assignments; the returned vector is empty — the phase runner leaves EMs in
-  * whatever state they were last assigned.
+  * Every outer state has a slot on `Phase`. This object takes the current state's and
+  * converts each `DeviceStatus` entry to an [[EmActivation]]. A state the phase does not
+  * define gives an empty vector: the phase runner leaves EMs in whatever state they were
+  * last assigned.
   */
 object PhaseInnerExecutor:
 
@@ -26,17 +23,7 @@ object PhaseInnerExecutor:
       state: PhaseState,
       params: Map[String, Double] = Map.empty
   ): Vector[EmActivation] =
-    import PhaseState.*
-    val assignments = state match
-      case Execute    => phase.execute.assignments
-      case Aborting   => phase.aborting.assignments
-      case Resetting  => phase.resetting.assignments
-      case Starting   => phase.starting.assignments
-      case Completing => phase.completing.assignments
-      case Holding    => phase.holding.assignments
-      case Held       => phase.held.assignments
-      case _          => Vector.empty   // Stopped, Idle, Complete, Aborted
-    assignments.map(activationOf(_, params))
+    PhaseRunner.slotForState(phase, state).assignments.map(activationOf(_, params))
 
   /** One assignment, with its parameter wiring resolved to values (M37.6).
     *

@@ -144,6 +144,14 @@ class PhaseInnerExecutorSpec extends AnyFunSpec with Matchers:
       fullPhase.holding.assignments.size    shouldBe 2
       fullPhase.held.assignments.size       shouldBe 2
 
+  // F_0075 — ten of the seventeen were answered with nothing, whatever the phase commanded there.
+  describe("PhaseInnerExecutor.resolve — every state"):
+    it("gives what the phase commands in that state"):
+      PhaseState.values.foreach { s =>
+        val phase = Phase.empty("p").withSlot(s.toString.toLowerCase, PhaseSlot.Flat(Vector(ds(heater, "off"))))
+        withClue(s"$s: ")(PhaseInnerExecutor.resolve(phase, s) shouldBe Vector(EmActivation.active(heater, "off")))
+      }
+
   // ── PhaseInnerExecutor.step — Flat slot ───────────────────────────────────
 
   describe("PhaseInnerExecutor.step — Flat slot"):

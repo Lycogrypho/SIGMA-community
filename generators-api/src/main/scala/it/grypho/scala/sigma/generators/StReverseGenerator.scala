@@ -196,7 +196,7 @@ object StReverseGenerator:
       // parser emits no key at all for a Machine slot, so iterating what it
       // returned would report nothing — which is exactly the silence M39.4 is
       // about. A Machine slot is unreadable whether or not the file was edited.
-      val unreadable = ctx.currentSlots.toVector.sortBy(_._1).collect {
+      val unreadable = ctx.phase.slotsByState.toVector.sortBy(_._1).collect {
         case (outerKey, _: PhaseSlot.Machine) =>
           ReverseChangePreview(
             outerKey, emId = "", current = "", proposed = "",
@@ -206,10 +206,10 @@ object StReverseGenerator:
       }
 
       val fromFile = block.slots.toVector.sortBy(_._1).flatMap { (outerKey, parsedSlot) =>
-        ctx.currentSlots.get(outerKey) match
-          case Some(_: PhaseSlot.Machine) => Vector.empty  // reported above
-          case currentOpt =>
-            val oldByEmRef = currentOpt.map(_.assignments).getOrElse(Vector.empty)
+        ctx.phase.slot(outerKey) match
+          case _: PhaseSlot.Machine => Vector.empty  // reported above
+          case current =>
+            val oldByEmRef = current.assignments
               .map(ds => ds.device.id -> ds.status.name).toMap
             parsedSlot.assignments.map { case ParsedAssignment(normId, stateName) =>
               ctx.emIdLookup.get(normId) match
@@ -235,12 +235,12 @@ object StReverseGenerator:
     cellIdx:      Int,
     unitIdx:      Int,
     phaseIdx:     Int,
-    phaseName:    String,
+    phase:        Phase,
     classRef:     Option[String],
     emIdLookup:   Map[String, String],       // normalizedId → EmRef.id
-    statesByRef:  Map[String, Set[String]],  // EmRef.id → valid state names
-    currentSlots: Map[String, PhaseSlot]     // outer-state key → current slot
-  )
+    statesByRef:  Map[String, Set[String]]   // EmRef.id → valid state names
+  ):
+    def phaseName: String = phase.name
 
   private def buildContext(
     original:            SigmaProject,
@@ -261,11 +261,10 @@ object StReverseGenerator:
               cellIdx      = cellIdx,
               unitIdx      = uIdx,
               phaseIdx     = pIdx,
-              phaseName    = phase.name,
+              phase        = phase,
               classRef     = unit.classRef,
               emIdLookup   = emLookup,
-              statesByRef  = statesByRef,
-              currentSlots = slotMap(phase)
+              statesByRef  = statesByRef
             )
           }
 
@@ -320,16 +319,6 @@ object StReverseGenerator:
             }.toMap
             Right((lookup, states))
 
-  private def slotMap(phase: Phase): Map[String, PhaseSlot] = Map(
-    "execute"    -> phase.execute,
-    "aborting"   -> phase.aborting,
-    "resetting"  -> phase.resetting,
-    "starting"   -> phase.starting,
-    "completing" -> phase.completing,
-    "holding"    -> phase.holding,
-    "held"       -> phase.held
-  )
-
   // ── Apply ────────────────────────────────────────────────────────────────
 
   private type SlotUpdate = (String, PhaseSlot, Vector[DeltaLine])
@@ -343,13 +332,11 @@ object StReverseGenerator:
 
     block.slots.toVector.foldLeft(init) { case (acc, (outerKey, parsedSlot)) =>
       acc.flatMap { updates =>
-        ctx.currentSlots.get(outerKey) match
-          case Some(_: PhaseSlot.Machine) =>
+        ctx.phase.slot(outerKey) match
+          case _: PhaseSlot.Machine =>
             Right(updates) // machine slots are not touched by M20
-          case currentOpt =>
-            val oldByEmRef = currentOpt
-              .map(_.assignments)
-              .getOrElse(Vector.empty)
+          case current =>
+            val oldByEmRef = current.assignments
               .map(ds => ds.device.id -> ds.status.name)
               .toMap
 
@@ -368,8 +355,9 @@ object StReverseGenerator:
       }
     }.map { updates =>
       val allDeltas = updates.flatMap(_._3)
-      val slotChanges = updates.map { case (key, slot, _) => key -> slot }.toMap
-      val newPhase  = buildPhase(ctx.phaseName, ctx.currentSlots, slotChanges)
+      // The phase as it was, with the edited slots only: the file carries neither its timers nor
+      // its parameters (F_0075).
+      val newPhase  = updates.foldLeft(ctx.phase) { case (ph, (key, slot, _)) => ph.withSlot(key, slot) }
       val updated   = writePhase(original, ctx, newPhase)
       val delta     = ReverseGeneratorDelta(
         cellName  = original.cells(ctx.cellIdx).name,
@@ -379,11 +367,14 @@ object StReverseGenerator:
       (updated, delta)
     }
 
+  /** The parsed assignments of one state. An equipment module the state already commands keeps the
+    * phase parameters passed to it, which the parser does not read. */
   private def convertAssignments(
     assignments: Vector[ParsedAssignment],
     outerKey:    String,
     ctx:         PhaseCtx
   ): Either[String, Vector[DeviceStatus]] =
+    val wiring = ctx.phase.slot(outerKey).assignments.map(ds => ds.device.id -> ds.params).toMap
     val init: Either[String, Vector[DeviceStatus]] = Right(Vector.empty)
     assignments.foldLeft(init) { case (acc, ParsedAssignment(normId, stateName)) =>
       acc.flatMap { collected =>
@@ -399,26 +390,9 @@ object StReverseGenerator:
                 val available = states.mkString(", ")
                 Left(s"state '$stateName' not found in EM '$refId' (available: $available)")
               case Some(_) =>
-                Right(collected :+ DeviceStatus(EmRef(refId), StateRef(stateName)))
+                Right(collected :+ DeviceStatus(EmRef(refId), StateRef(stateName), wiring.getOrElse(refId, Map.empty)))
       }
     }
-
-  private def buildPhase(
-    name:         String,
-    currentSlots: Map[String, PhaseSlot],
-    slotChanges:  Map[String, PhaseSlot]
-  ): Phase =
-    def slot(key: String): PhaseSlot = slotChanges.getOrElse(key, currentSlots(key))
-    Phase(
-      name       = name,
-      execute    = slot("execute"),
-      aborting   = slot("aborting"),
-      resetting  = slot("resetting"),
-      starting   = slot("starting"),
-      completing = slot("completing"),
-      holding    = slot("holding"),
-      held       = slot("held")
-    )
 
   private def writePhase(
     original: SigmaProject,

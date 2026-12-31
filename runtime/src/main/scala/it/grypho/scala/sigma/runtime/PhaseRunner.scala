@@ -202,7 +202,7 @@ object PhaseRunner:
     * because `Phase` had nowhere to put their logic, which is why a phase resting
     * in `Aborted` kept commanding whatever `aborting` had left — the defect the
     * milestone exists to fix. */
-  private def slotForState(phase: Phase, state: PhaseState): PhaseSlot =
+  private[runtime] def slotForState(phase: Phase, state: PhaseState): PhaseSlot =
     phase.slot(phaseStateKey(state))
 
   /** The outer states in which a phase-duration timer counts, from the one table

@@ -16,6 +16,12 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   Clearing, Stopped, Idle, Suspended, Stopping, Aborted, Unholding, Suspending, Unsuspending or
   Complete used a `SubState_…` variable it did not declare, and did not compile. A phase with
   several machines now declares their variables in the order of the PackML state numbers.
+- **Reading an edited phase file back keeps the rest of the phase.** `sigma reverse` and the web
+  interface's import dropped the phase's timers, its parameters, the parameters its assignments
+  pass to equipment modules, and what it commands in the ten states named above. For a phase with
+  an assignment in one of those states, this happened even when the file had not been edited. If
+  you used either with 1.0.0, compare the project with a copy from before: `sigma reverse` leaves
+  one, a `.bak` file, for its last run only.
 
 ## 1.0.0
 

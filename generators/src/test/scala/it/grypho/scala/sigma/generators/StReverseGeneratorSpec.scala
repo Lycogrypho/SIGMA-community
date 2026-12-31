@@ -136,6 +136,53 @@ class StReverseGeneratorSpec extends AnyFunSpec with Matchers:
         delta.changes should contain(DeltaLine("execute", "EM-01", Some("open"),   "fault"))
         delta.changes should contain(DeltaLine("execute", "EM-02", Some("closed"), "open"))
 
+    // F_0075 — the phase was rebuilt from seven of its seventeen states, without its timers, its
+    // parameters and the parameters its assignments pass on.
+    describe("flat unit — what the edited file does not carry"):
+
+      val wired = DeviceStatus(EmRef("EM-01"), StateRef("open"), params = Map("level" -> "setpoint"))
+      val rich  = Phase.empty("fill")
+        .withSlot("execute", PhaseSlot.Flat(Vector(wired)))
+        .withSlot("idle", PhaseSlot.Flat(Vector(DeviceStatus(EmRef("EM-02"), StateRef("open")))))
+        .withSlot("stopping", PhaseSlot.Machine(
+          Vector(SubStatus("closing", Vector(DeviceStatus(EmRef("EM-02"), StateRef("closed"))))), Vector.empty))
+        .copy(
+          timers     = Vector(PhaseTimer("soak", TimerKind.PhaseDuration)),
+          parameters = Vector(Parameter("level", "m", 0.0, 5.0)))
+      def projectOf(phase: Phase) = flatProject.copy(cells = Vector(ProcessCell("Plant", "Plant",
+        Vector(flatUnit.copy(phases = Phases(PhaseModelKind.StateMachine, Vector(phase)))))))
+      def imported(from: String, to: String) =
+        val file = generatePhaseFile(projectOf(rich), "fill")
+        file should include(from)
+        reverse(projectOf(rich), "Plant", file.replace(from, to))
+
+      it("keeps the rest of the phase when one assignment changes"):
+        val (updated, delta) =
+          imported("U_01_EM_01.State := 0;  (* open *)", "U_01_EM_01.State := 1;  (* closed *)")
+        updated shouldBe projectOf(
+          rich.withSlot("execute", PhaseSlot.Flat(Vector(wired.copy(status = StateRef("closed"))))))
+        delta.changes shouldBe Vector(DeltaLine("execute", "EM-01", Some("open"), "closed"))
+
+      it("applies a change in a state such as Idle, and knows what it was"):
+        val (updated, delta) =
+          imported("U_01_EM_02.State := 0;  (* open *)", "U_01_EM_02.State := 1;  (* closed *)")
+        delta.changes shouldBe Vector(DeltaLine("idle", "EM-02", Some("open"), "closed"))
+        updated shouldBe projectOf(
+          rich.withSlot("idle", PhaseSlot.Flat(Vector(DeviceStatus(EmRef("EM-02"), StateRef("closed"))))))
+
+      it("finds nothing to change in the file as generated"):
+        val (updated, delta) = reverse(projectOf(rich), "Plant", generatePhaseFile(projectOf(rich), "fill"))
+        updated shouldBe projectOf(rich)
+        delta.changes shouldBe empty
+
+      it("previews a machine in a state such as Stopping as unreadable"):
+        val file = generatePhaseFile(projectOf(rich), "fill")
+        StReverseGenerator.preview(projectOf(rich), "Plant", file, StPhaseDialect)
+          .map(_.changes.map(c => c.outerState -> c.verdict)) shouldBe Right(Vector(
+            "stopping" -> ReverseVerdict.Unreadable,
+            "execute"  -> ReverseVerdict.Unchanged,
+            "idle"     -> ReverseVerdict.Unchanged))
+
     describe("flat unit — error cases"):
 
       it("returns Left when the cell is not found"):
