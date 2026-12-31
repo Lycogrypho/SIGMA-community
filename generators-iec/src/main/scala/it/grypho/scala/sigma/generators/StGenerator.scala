@@ -1300,8 +1300,8 @@ object StGenerator extends Generator:
         else unit.conditions.get(cm.interlock).fold(s"(unresolved: ${cm.interlock.name})")(
           // the I/O list names tags, not variables — and faults and lost links as documents do (SIGMA F_0101)
           compilePermitExpr(_, scopeOf(unit, TagReads.named(Vector(unit)))))
-      sb ++= (if permits then s"| ${cm.tag.value} | ${cm.description} | $addr | $permit |\n"
-              else s"| ${cm.tag.value} | ${cm.description} | $addr |\n")
+      val cells = Vector(cm.tag.value, cm.description, addr) ++ Option.when(permits)(permit)
+      sb ++= cells.map(GeneratedText.mdCell).mkString("| ", " | ", " |\n")
     }
     sb.toString
 

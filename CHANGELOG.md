@@ -24,6 +24,8 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
 - **An interlock whose condition does not exist blocks its output** in Structured Text, where it
   never blocked. Validation refuses such a project, so this concerns only a program that calls
   `StGenerator` without validating.
+- A "|" or a line break in a description, an address or a condition's name no longer breaks the
+  table of the I/O lists generated with the Structured Text.
 - **The generated OPC UA client connects again after an error.** In Structured Text, one failed
   connection or exchange stopped an interface until the PLC restarted. The client now closes its
   session, waits two seconds and connects again.

@@ -222,6 +222,20 @@ class CmDoSliceSpec extends AnyFunSpec with Matchers:
       val content = fileAt(doProject, "cm_do_iolist.md")
       content should include ("LSH_01_03_01")
 
+    // F_0072 — each was written as it was, so a "|" added a column and a line break ended the table.
+    it("keeps a text with a | or a line break in its own cell"):
+      val valve = PrimitiveCM(CmType.DO, Tag("XV-1"), "Fill | drain\nvalve", ConditionRef("a|b"))
+      val level = PrimitiveCM(CmType.DI, Tag("LS-1"), "High | low")
+      val unit  = ProcessUnit("U-MD", "Md", ConditionCatalog(Map.empty),
+        Vector(EquipmentModule("EM-MD", "Md", controlModules = Vector(valve, level))),
+        Phases(PhaseModelKind.StateMachine, Vector.empty))
+      val b       = IoMap(Map(valve.tag -> IOAddress("Q|1"), level.tag -> IOAddress("I|1")))
+      val project = SigmaProject(cells = Vector(ProcessCell("MdCell", "Md", Vector(unit))), ioMap = Some(IoMaps.from("MdCell" -> b)))
+      fileAt(project, "cm_do_iolist.md").linesIterator.toVector.last shouldBe
+        "| XV-1 | Fill \\| drain valve | Q\\|1 | (unresolved: a\\|b) |"
+      fileAt(project, "cm_di_iolist.md").linesIterator.toVector.last shouldBe
+        "| LS-1 | High \\| low | I\\|1 |"
+
     it("shows (unbound) when no binding is provided"):
       val content = fileAt(doProject, "cm_do_iolist.md")
       content should include ("(unbound)")
