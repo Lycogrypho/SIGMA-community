@@ -64,6 +64,18 @@ ThisBuild / dependencyOverrides ++= Seq(
 // Drop it once both ask for 1.23.2 or later: an override also holds a version back.
 ThisBuild / dependencyOverrides += "org.jsoup" % "jsoup" % "1.23.2"
 
+// F_0063 — Scaladoc 3.9.0 runs with Jackson 2.13.4 and 3.1.2, and the Scala REPL with jline 4.0.14, all with
+// advisories that these versions fix. They reach no classpath of a module, only the two tools. Each
+// Jackson line keeps its artifacts on one version. Drop them when a Scala upgrade asks for these or later.
+ThisBuild / dependencyOverrides ++= Seq(
+  "com.fasterxml.jackson.core"     % "jackson-core"            % "2.18.11",
+  "com.fasterxml.jackson.core"     % "jackson-databind"        % "2.18.11",
+  "com.fasterxml.jackson.datatype" % "jackson-datatype-jsr310" % "2.18.11",
+  "tools.jackson.core"             % "jackson-core"            % "3.1.7",
+  "tools.jackson.core"             % "jackson-databind"        % "3.1.7",
+  "tools.jackson.dataformat"       % "jackson-dataformat-yaml" % "3.1.7"
+) ++ Seq("jline-native", "jline-reader", "jline-terminal", "jline-terminal-jni").map("org.jline" % _ % "4.3.1")
+
 // ── Scaladoc metadata (applies to every module's `sbt doc`) ───────────────────
 // sbt's lintUnused check doesn't follow ThisBuild-scoped doc settings into
 // individual module doc tasks; suppress the spurious warning explicitly.
@@ -377,7 +389,10 @@ lazy val root = project
 
     // ── PlantUML dependency (resolved, never on project classpath) ────────────
     ivyConfigurations += PlantUML,
-    libraryDependencies += "net.sourceforge.plantuml" % "plantuml" % "1.2026.8" % PlantUML,
+    libraryDependencies += "net.sourceforge.plantuml" % "plantuml" % "1.2026.10" % PlantUML,
+    // F_0063 — PlantUML 1.2026.10 asks for guava 33.6.0, whose advisory 33.7.2 fixes. Only the root project
+    // resolves PlantUML. Drop it once PlantUML asks for that or later.
+    dependencyOverrides += "com.google.guava" % "guava" % "33.8.0-jre",
 
     // METHODOLOGY §13.4: the task fails loudly. PlantUML reports a syntax error as a
     // warning and exits 0, having written an *error image* in place of the diagram —
@@ -821,7 +836,7 @@ lazy val hmi = project
     Compile / mainClass := Some("it.grypho.scala.sigma.hmi.HmiMain"),
     libraryDependencies ++= Seq(
       // SIGMA §2.15 — Test scope only; never ships in the fat-JAR.
-      "org.seleniumhq.selenium" % "selenium-java" % "4.50.0" % Test
+      "org.seleniumhq.selenium" % "selenium-java" % "4.55.0" % Test
     ),
 
     // ── browser end-to-end wiring (SIGMA §2.15) ─────────────────────────────────────
