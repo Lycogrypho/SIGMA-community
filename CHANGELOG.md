@@ -16,6 +16,11 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   Clearing, Stopped, Idle, Suspended, Stopping, Aborted, Unholding, Suspending, Unsuspending or
   Complete used a `SubState_…` variable it did not declare, and did not compile. A phase with
   several machines now declares their variables in the order of the PackML state numbers.
+- **Structured Text takes a phase's inner transitions as the simulation does.** When two
+  transitions of a sub-status machine held in the same scan, the PLC took the last one, or parts
+  of both, and the simulation the first; the generated code now takes the first. A hand-off to
+  another phase from a state that advances by itself, such as Completing, was obeyed by the PLC
+  only; now neither obeys it. If you relied on one, put it in a stable state such as Execute.
 - **Reading an edited phase file back keeps the rest of the phase.** `sigma reverse` and the web
   interface's import dropped the phase's timers, its parameters, the parameters its assignments
   pass to equipment modules, and what it commands in the ten states named above. For a phase with

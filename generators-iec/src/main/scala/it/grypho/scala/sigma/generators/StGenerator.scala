@@ -1032,7 +1032,10 @@ object StGenerator extends Generator:
       phaseIdx:     Map[String, Int] = Map.empty,
       subTimers:    Vector[String]   = Vector.empty
   ): Unit =
-    val subReset = subTimers.map(v => s"$v := 0; ").mkString
+    val subReset = subTimers.map(v => s" $v := 0;").mkString
+    // A transitional state advances by itself: an exit there restarts its sub-statuses and moves
+    // nothing, as PhaseRunner has it (F_0069).
+    val transitional = OuterStateRegistry.get(outerLabel.toLowerCase).exists(_.isTransitional)
     slot match
       case PhaseSlot.Flat(assignments) =>
         appendEmAssignments(assignments, emStateIndex, sb)
@@ -1052,8 +1055,8 @@ object StGenerator extends Generator:
             appendParamWiring(emStateIndex.unitId, ds, "                ", sb)
           }
           val subIdx = subStatuses.map(_.name).zipWithIndex.toMap
-          transitions.foreach { t =>
-            val condExpr =
+          val arcs = transitions.flatMap { t =>
+            def condExpr =
               // AlwaysTrue is a sentinel, never a catalog entry: an unguarded arc is
               // unconditional, matching how compileInterlock already treats it.
               if t.condition == ConditionRef.AlwaysTrue then "TRUE"
@@ -1062,24 +1065,24 @@ object StGenerator extends Generator:
               else if t.condition == ConditionRef.AlwaysFalse then "FALSE"
               else scope.catalog.byName.get(t.condition.name)
                 .fold(s"FALSE (* TODO: unresolved condition '${cmt(t.condition.name)}' *)")(compilePermitExpr(_, scope))
-            t.target match
+            def exit(moves: String) = s"${if transitional then "" else moves}$subVar := 0;"
+            (t.target match
               case TransitionTarget.ToSubStatus(name) =>
-                subIdx.get(name).foreach { ni =>
-                  sb ++= s"                IF $condExpr THEN $subVar := $ni; ${subReset}END_IF  (* → ${cmt(name)} *)\n"
-                }
+                subIdx.get(name).map(ni => s"$subVar := $ni;" -> name)
               case TransitionTarget.ToOuterState(key) =>
-                outerStateIdx.get(key).foreach { oi =>
-                  sb ++= s"                IF $condExpr THEN State := $oi; $subVar := 0; ${subReset}END_IF  (* → ${cmt(key)} *)\n"
-                }
+                outerStateIdx.get(key).map(oi => exit(s"State := $oi; ") -> key)
               case TransitionTarget.ToPhase(name) =>
-                // Mirrors PhaseRunner.stepWithHandoff: settle to Complete (6), clear the
+                // Mirrors PhaseRunner.stepWithHandoff: settle to Complete, clear the
                 // sub-status, and raise RequestedPhase for the unit's sequencer to act on.
-                phaseIdx.get(name).foreach { pi =>
-                  // Settles to Complete, from the registry: this was the literal
-                  // 6, which meant Complete before M42 and means Execute after it.
-                  sb ++= s"                IF $condExpr THEN RequestedPhase := $pi; State := ${OuterStateRegistry.index("complete")}; $subVar := 0; ${subReset}END_IF  (* → phase '${cmt(name)}' *)\n"
+                phaseIdx.get(name).map { pi =>
+                  exit(s"RequestedPhase := $pi; State := ${OuterStateRegistry.index("complete")}; ") -> s"phase '$name'"
                 }
+            ).map((moves, to) => s"IF $condExpr THEN $moves$subReset  (* → ${cmt(to)} *)\n")
           }
+          // One chain, so the first arc that holds is the only one taken, as PhaseInnerExecutor.step
+          // does. An IF each let the last one win, or two mix (F_0069).
+          arcs.zipWithIndex.foreach((arc, i) => sb ++= s"                ${if i == 0 then "" else "ELS"}$arc")
+          if arcs.nonEmpty then sb ++= "                END_IF\n"
         }
         sb ++= "        END_CASE\n"
 

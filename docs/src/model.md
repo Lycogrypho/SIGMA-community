@@ -157,6 +157,7 @@ applies it from the parent's `CASE` branch.
 A `Phase` maps outer-state keys to `PhaseSlot`s. A slot is either `Flat` — a list of EMs and the
 states to put them in — or `Machine`, an inner state machine of sub-statuses whose transitions
 move to a sibling sub-status, to an outer state, or hand control to another phase of the unit.
+The transitions are tried in their order, and the first whose condition holds is taken.
 A phase also owns its timers (time in the phase, in one state, or in the current sub-status)
 and its own parameters, which `DeviceStatus.params` wires into EM parameters per state. A unit's
 `Phases` is marked `stateMachine` or `petriNet`; the phases are written the same way in both.
@@ -169,7 +170,9 @@ OuterStateRegistry.all.map(s => s"${s.plcIndex}:${s.key}").mkString(" ")
 ```
 
 Transitional states (`starting`, `aborting`, …) run their slot and advance on their own; stable
-ones wait for a command. Which command leaves which state is `CommandRegistry`:
+ones wait for a command. A transition of an inner state machine to an outer state or to another
+phase therefore acts only in a stable state; in a transitional one it restarts the sub-statuses.
+Which command leaves which state is `CommandRegistry`:
 
 ```scala mdoc
 CommandRegistry.from("execute").map(a => s"${a.command} -> ${a.to}")

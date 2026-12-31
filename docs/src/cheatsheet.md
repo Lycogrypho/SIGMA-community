@@ -150,7 +150,7 @@ A phase says what each PackML state commands; every state is a builder of its ow
 | `subStatus("name")(devices*)` | one step of an inner machine | — | — |
 | `transition(condRef("c"), target)` | a guarded arc; the first true arc fires | — | — |
 | `toSubStatus("name")` / `toOuterState("key")` | transition targets | outer-state key, lower case | key must be one of the seventeen |
-| `TransitionTarget.ToPhase("name")` | hand-off to another phase of the unit | no builder: the constructor | self-reference allowed |
+| `TransitionTarget.ToPhase("name")` | hand-off to another phase of the unit | no builder: the constructor | self-reference allowed; like `toOuterState`, it acts only from a stable outer state |
 | `timers(timer(…), …)` | the phase's timers | — | — |
 | `timer("name", phaseDuration)` | counts while the phase runs: the ten states from `Starting` through the Hold and Suspend families | — | not in `Stopped`, `Idle`, `Complete`, `Aborted`, `Resetting` (zeroed there), `Stopping`, `Clearing` |
 | `timer("name", stateDuration("held"))` | counts in the named state only | — | — |

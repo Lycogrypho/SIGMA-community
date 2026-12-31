@@ -712,12 +712,31 @@ class StGeneratorSpec extends AnyFunSpec with Matchers:
       content should include("1:  (* hold *)")
       content should include("U_MCH_EM_DO.State := 1;  (* close *)")
 
-    it("ToSubStatus transition emits IF <cond> THEN SubState_Execute := <idx>"):
-      machineFile should include("IF TT_01.Val_Eff THEN SubState_Execute := 1; END_IF")
-
-    it("ToOuterState transition emits IF <cond> THEN State := <outerIdx>; SubState_Execute := 0"):
+    // F_0069 — one IF each let the last arc that held win, where the simulation takes the first.
+    it("writes the transitions as one IF, in their order, so the first that holds wins"):
       // "completing" is 16 under PackML numbering (M42.1)
-      machineFile should include("IF TT_01.Val_Eff THEN State := 16; SubState_Execute := 0; END_IF")
+      machineFile should include(
+        """                IF TT_01.Val_Eff THEN SubState_Execute := 1;  (* → hold *)
+          |                ELSIF TT_01.Val_Eff THEN State := 16; SubState_Execute := 0;  (* → completing *)
+          |                END_IF
+          |""".stripMargin.replace("\r", ""))
+
+    // F_0069 — PhaseRunner acts on an exit only in a stable state. A hand-off raised RequestedPhase
+    // from the others too, and the unit's program obeyed it.
+    it("acts on an exit in the stable states only; elsewhere it restarts the sub-statuses"):
+      val exits = Vector(TransitionTarget.ToPhase("other"), TransitionTarget.ToOuterState("held"))
+      for s <- OuterStateRegistry.all; exit <- exits do
+        val slot  = PhaseSlot.Machine(Vector(SubStatus("a"), SubStatus("b")), Vector(Transition(ConditionRef("ready"), exit)))
+        val phase = Phase.empty("machine-phase").withSlot(s.key, slot)
+        val unit  = machineUnit.copy(phases = Phases(PhaseModelKind.StateMachine, Vector(phase, Phase.empty("other"))))
+        val file  = phaseFile("MachineCell", "machine-phase",
+          SigmaProject(cells = Vector(ProcessCell("MachineCell", "MC", Vector(unit)))))
+        val moves = if s.isTransitional then "" else exit match
+          case TransitionTarget.ToPhase(_) => "RequestedPhase := 2; State := 17; "
+          case _                           => "State := 11; "
+        withClue(s"${s.key}, $exit: ") {
+          file should include(s"                IF TT_01.Val_Eff THEN ${moves}SubState_${s.label} := 0;  (* ")
+        }
 
     it("inner CASE closes with END_CASE"):
       machineFile should include("END_CASE")
@@ -801,14 +820,12 @@ class StGeneratorSpec extends AnyFunSpec with Matchers:
 
   describe("Phase sequencer dispatch (M28.4)"):
 
-    // Two phases: "fill" hands off to "drain" from its completing slot.
+    // Two phases: "fill" hands off to "drain" from its execute slot.
     val levelHigh = Condition.Status(Tag("LT-01"))
     val seqCatalog = ConditionCatalog(Map("levelHigh" -> levelHigh), Vector("levelHigh"))
 
-    def ph(name: String, completing: PhaseSlot = PhaseSlot.Flat()) = Phase(name,
-      execute = PhaseSlot.Flat(), aborting = PhaseSlot.Flat(), resetting = PhaseSlot.Flat(),
-      starting = PhaseSlot.Flat(), completing = completing, holding = PhaseSlot.Flat(),
-      held = PhaseSlot.Flat())
+    def ph(name: String, execute: PhaseSlot = PhaseSlot.Flat()) =
+      Phase(name, execute = execute, aborting = PhaseSlot.Flat())
 
     val handoffSlot = PhaseSlot.Machine(
       Vector(SubStatus("step1", Vector(DeviceStatus(EmRef("EM-DO"), StateRef("off"))))),
