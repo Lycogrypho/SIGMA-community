@@ -611,6 +611,23 @@ class RuntimeValueSourceSpec extends AnyFunSpec with Matchers:
         vs.elapsedMs shouldBe frozen
       finally vs.stopTicking()
 
+    // F_0076 — the test holds the lock until a tick waits for it, so the stop always comes between
+    // the tick's start and its change.
+    it("stopTicking halts a tick that has started and changed nothing yet"):
+      val vs = RuntimeValueSource(plainPhase.copy(name = "stop-race"))
+      def ticker = Thread.getAllStackTraces.keySet.toArray(Array.empty[Thread]).find(_.getName == "sigma-sim-tick-stop-race")
+      try
+        val before = vs.lock.synchronized {
+          vs.startTicking(5L)
+          eventually()(ticker.exists(_.getState == Thread.State.BLOCKED)) shouldBe true
+          vs.stopTicking()
+          vs.elapsedMs
+        }
+        eventually()(ticker.isEmpty) shouldBe true
+        vs.elapsedMs shouldBe before
+        vs.tickCount shouldBe 0
+      finally vs.stopTicking()
+
     it("startTicking is idempotent — a second call does not double the rate"):
       val vs = RuntimeValueSource(plainPhase)
       try

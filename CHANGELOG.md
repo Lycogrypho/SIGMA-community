@@ -33,6 +33,8 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
 - **The generated OPC UA client connects again after an error.** In Structured Text, one failed
   connection or exchange stopped an interface until the PLC restarted. The client now closes its
   session, waits two seconds and connects again.
+- `RuntimeValueSource.stopTicking` stops the clock at once: a tick that had just started could still
+  move it after the call returned.
 - **Reading an edited phase file back keeps the rest of the phase.** `sigma reverse` and the web
   interface's import dropped the phase's timers, its parameters, the parameters its assignments
   pass to equipment modules, and what it commands in the ten states named above. For a phase with

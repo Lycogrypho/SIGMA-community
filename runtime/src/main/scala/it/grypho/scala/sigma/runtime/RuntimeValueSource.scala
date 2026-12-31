@@ -128,7 +128,7 @@ final class RuntimeValueSource(
 ) extends ValueSource:
   import RuntimeValueSource.*
 
-  private val lock       = new AnyRef
+  private[runtime] val lock = new AnyRef   // a spec holds it to stop between a tick's start and its change
   // SIGMA F_0008 — which phase is in control and every phase's last snapshot live in a
   // SequencerState, advanced by PhaseSequencer.advance. This class used to hold
   // `_active` and `_snapshot` itself, with its own copy of the hand-off rule.
@@ -325,11 +325,15 @@ final class RuntimeValueSource(
         t
       }
       exec.scheduleAtFixedRate(
-        () => tick(periodMs), periodMs, periodMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        () => tick(periodMs, _ticker.contains(exec)), periodMs, periodMs, java.util.concurrent.TimeUnit.MILLISECONDS)
       _ticker = Some(exec)
   }
 
-  /** Stop the periodic tick.  Safe to call when never started, and safe to call twice. */
+  /** Stop the periodic tick.  Safe to call when never started, and safe to call twice.
+    *
+    * Once it returns no tick changes anything: one that had started finds its ticker gone and does
+    * nothing (F_0076). It does not wait, so a listener may call it from the ticking thread; the
+    * notifications of an earlier tick may still be on their way. */
   def stopTicking(): Unit =
     val exec = lock.synchronized { val e = _ticker; _ticker = None; e }
     exec.foreach(_.shutdownNow())
@@ -351,16 +355,19 @@ final class RuntimeValueSource(
 
   /** One periodic step: advance the simulated clock, run the phase, notify on change.
     * Runs on the scheduler thread — never let an exception escape, or
-    * `scheduleAtFixedRate` silently cancels all further ticks. */
-  private def tick(periodMs: Long): Unit =
+    * `scheduleAtFixedRate` silently cancels all further ticks. `due` is read under the lock:
+    * false for a tick whose ticker was stopped, or replaced, after it had started (F_0076). */
+  private def tick(periodMs: Long, due: => Boolean = true): Unit =
     try
       changing {
-        _elapsedMs += periodMs
-        _tickCount += 1
-        val moved = advance(None, advanceTimers = true) ++ accumulate(periodMs) ++ scanControllers(periodMs)
-        // M42.17 — one tick is one second of the Admin accumulators (SIGMA §5.15).
-        _times.tick(modeIdx, stateIdx, stateKey)
-        moved ++ packMlNotifications()
+        if !due then Vector.empty
+        else
+          _elapsedMs += periodMs
+          _tickCount += 1
+          val moved = advance(None, advanceTimers = true) ++ accumulate(periodMs) ++ scanControllers(periodMs)
+          // M42.17 — one tick is one second of the Admin accumulators (SIGMA §5.15).
+          _times.tick(modeIdx, stateIdx, stateKey)
+          moved ++ packMlNotifications()
       }
     catch case e: Throwable => scanFailed(e)
 
