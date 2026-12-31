@@ -1002,14 +1002,11 @@ object StGenerator extends Generator:
   private def subStateVarName(outerLabel: String): String =
     s"SubState_${outerLabel.capitalize}"
 
+  /** One sub-status variable per state that holds a machine, in PLC order. The states come from
+    * the registry, so each `CASE` that [[appendSlot]] opens has its variable (F_0068). */
   private def machineSubStateVars(ph: Phase): Vector[String] =
-    val slots = Vector(
-      "resetting" -> ph.resetting, "starting" -> ph.starting, "execute" -> ph.execute,
-      "completing" -> ph.completing, "aborting" -> ph.aborting, "holding" -> ph.holding,
-      "held" -> ph.held
-    )
-    slots.collect { case (key, _: PhaseSlot.Machine) =>
-      s"${subStateVarName(key)} : INT := 0;"
+    OuterStateRegistry.slotKeys.map(key => key -> ph.slot(key)).collect {
+      case (key, _: PhaseSlot.Machine) => s"${subStateVarName(key)} : INT := 0;"
     }
 
   private def appendTimerIncrements(ph: Phase, stateKey: String, sb: StringBuilder): Unit =

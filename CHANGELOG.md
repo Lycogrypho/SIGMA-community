@@ -12,6 +12,10 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   without its value, or an argument too many exits 1 and runs nothing. A script that passed one of
   these ran on a default, and now has to be corrected.
 - `sigma new` refuses `.`, `..` and a name that ends with a dot, as the web interface does.
+- **Structured Text declares every sub-status variable**: a phase with a sub-status machine in
+  Clearing, Stopped, Idle, Suspended, Stopping, Aborted, Unholding, Suspending, Unsuspending or
+  Complete used a `SubState_…` variable it did not declare, and did not compile. A phase with
+  several machines now declares their variables in the order of the PackML state numbers.
 
 ## 1.0.0
 

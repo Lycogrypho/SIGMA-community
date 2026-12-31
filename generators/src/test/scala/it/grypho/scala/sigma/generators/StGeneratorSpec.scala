@@ -687,6 +687,21 @@ class StGeneratorSpec extends AnyFunSpec with Matchers:
     it("no SubState variable emitted for Flat slots"):
       machineFile should not include "SubState_Aborting"
 
+    // F_0068 — ten of the seventeen got the CASE and no declaration, so the phase did not compile.
+    it("declares the sub-status of a machine in any state, and resets it with the phase"):
+      OuterStateRegistry.all.foreach { s =>
+        val phase = Phase.empty("machine-phase").withSlot(s.key, machinePhase.execute)
+        val unit  = machineUnit.copy(phases = Phases(PhaseModelKind.StateMachine, Vector(phase)))
+        val file  = phaseFile("MachineCell", "machine-phase",
+          SigmaProject(cells = Vector(ProcessCell("MachineCell", "MC", Vector(unit)))))
+        val v     = s"SubState_${s.label}"
+        withClue(s"${s.key}: ") {
+          file should include(s"CASE $v OF")
+          file should include(s"    $v : INT := 0;\n")
+          file.substring(0, file.indexOf("CASE State OF")) should include(s"    $v := 0;\n")
+        }
+      }
+
     it("inner CASE opens on SubState_Execute inside outer case 4"):
       machineFile should include("CASE SubState_Execute OF")
 
