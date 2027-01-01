@@ -59,7 +59,8 @@ final class SimController(
     * the live project. */
   private var startedFrom: Option[SimController.Started] = None
   /** Injections made during this run, in tick order, each with the tick that first reads it: the
-    * one after the last run (F_0017) — the raw material a scenario is recorded from (M38.8). */
+    * one after the last run (F_0017) — the raw material a scenario is recorded from (M38.8). One more
+    * than [[SimController.MaxInjections]] at most, which is how [[record]] knows there were more (F_0033). */
   private var injections: Vector[(Int, String, Double)] = Vector.empty
 
   /** True while a simulation is active. */
@@ -130,7 +131,7 @@ final class SimController(
 
   /** A field signal, seen by every unit of the run (SIGMA DesignNotes §5.50). */
   def inject(tag: String, value: Double): Either[String, Unit] = withRun { (_, run) =>
-    injections = injections :+ (run.tickCount + 1, tag, value)
+    if injections.sizeIs <= SimController.MaxInjections then injections = injections :+ (run.tickCount + 1, tag, value)
     run.write(Tag(tag), RealSignal(value.toFloat))
   }
 
@@ -213,6 +214,9 @@ final class SimController(
     * state **now** is one expectation at the current tick (SIGMA F_0047). A unit still stopped
     * was never started, and a replay must not start it either. More expectations would be
     * guesswork about which intermediate states were meant.
+    *
+    * Refused past [[SimController.MaxInjections]]: a scenario without all of them would not replay the
+    * run (F_0033).
     */
   def record(name: String): Either[String, Scenario] =
     lock.synchronized {
@@ -221,6 +225,9 @@ final class SimController(
           val started = run.units.filter((_, vs) => vs.snapshot.phaseState != PhaseState.Stopped)
           if name.trim.isEmpty then Left("scenario name must not be blank")
           else if started.isEmpty then Left("no unit has been started, so there is nothing to record")
+          else if injections.sizeIs > SimController.MaxInjections then
+            Left(s"this run has had more than ${SimController.MaxInjections} injections, too many for a scenario: " +
+              "stop it, start again and record a shorter one")
           else
             val at = run.tickCount
             Right(Scenario(
@@ -354,6 +361,10 @@ final class SimController(
       case Left(err) => respond(exchange, 400, errorJson(err))
 
 object SimController:
+
+  /** The injections of a run that can be recorded (F_0033): about 1 MB of memory, and 0.5 MB in the
+    * project's file once the scenario is saved. */
+  private[hmi] val MaxInjections = 10000
 
   /** Replace the running `old` by `next` on the server: stop `old`'s clock, bind `next`, and
     * start `next`'s clock if `old`'s was running.

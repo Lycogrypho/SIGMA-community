@@ -458,7 +458,7 @@ A command that fails prints why and leaves the session as it was.
 | `add param <cell> <unit> <em> <name> bool\|text` | adds a `Bool` or `Str` parameter | — |
 | `update param <cell> <unit> <em> <name> <unit> <min> <max>` | updates a parameter | — |
 | `remove param <cell> <unit> <em> <name>` | removes a parameter | refused while referenced |
-| `undo` | reverts the last mutation | — |
+| `undo` | reverts the last mutation | the last 1,000 are kept |
 | `help` / `exit` / `quit` / Ctrl-D | help, or end the session | — |
 
 ### Editor operations (`sigma ui`)

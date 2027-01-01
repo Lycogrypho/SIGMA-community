@@ -366,7 +366,7 @@ naming the address and the system's reason.
 | `POST /api/sim/inject` | `{"tag", "value"}`: a field signal, seen by every unit of the run |
 | `POST /api/sim/pause`, `/resume`, `/step` | stop the clock, restart it, or advance exactly one tick |
 | `POST /api/sim/reload` | rebuild from the edited project, keeping signals, states and parameters; a reload that fails leaves the old run going, paused or running as it was |
-| `POST /api/sim/record` | turn the injections made so far into a scenario, returned rather than saved |
+| `POST /api/sim/record` | turn the injections made so far into a scenario, returned rather than saved; refused after more than 10,000 |
 
 A reload is offered, never applied by itself: the status reports `modelChanged` when the
 project has been edited since the run started. A signal received from a controller in another

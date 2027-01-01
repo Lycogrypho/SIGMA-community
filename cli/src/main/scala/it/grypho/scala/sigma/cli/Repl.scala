@@ -13,7 +13,8 @@ import scala.util.control.NonFatal
   * folder when there is one.
   *
   * Each successful mutation pushes the *previous* project onto [[history]];
-  * `undo` pops one entry to revert the last change. `folder` is where `generate` records
+  * `undo` pops one entry to revert the last change; the last [[Repl.MaxUndo]] are kept (F_0033).
+  * `folder` is where `generate` records
   * what it wrote, so a later run can refuse to overwrite a file edited since, and where it
   * writes by default (SIGMA F_0079): `None` for a project read from a single file, as the CLI's.
   */
@@ -33,6 +34,10 @@ case class ReplSession(
   * unchanged.
   */
 object Repl:
+
+  /** The edits `undo` can revert (F_0033). A step shares with the next whatever the edit left alone, so
+    * it costs about 0.6 KB, whatever the project's size. */
+  private[cli] val MaxUndo = 1000
 
   // ── Entry point ──────────────────────────────────────────────────────────
 
@@ -242,7 +247,7 @@ object Repl:
 
       case "undo" :: _ =>
         if session.history.isEmpty then
-          println("[repl] Nothing to undo.")
+          println(s"[repl] Nothing to undo: the last $MaxUndo edits are kept, and there is none left.")
           Some(session)
         else
           println("[repl] Undone.")
@@ -399,7 +404,7 @@ object Repl:
       case Some(p) =>
         f(p) match
           case Left(err)   => println(s"[repl] ERROR: $err"); session
-          case Right(newP) => println("[repl] OK"); session.copy(project = Some(newP), history = session.history :+ p)
+          case Right(newP) => println("[repl] OK"); session.copy(project = Some(newP), history = (session.history :+ p).takeRight(MaxUndo))
 
   private def withProject(session: ReplSession)(f: SigmaProject => Unit): Unit =
     session.project match
@@ -456,7 +461,7 @@ object Repl:
        |  update param <cell> <unit> <em> <name> <unit> <min> <max> Update a parameter
        |  remove param <cell> <unit> <em> <name>     Remove a parameter (fails if referenced)
        |
-       |  undo                                       Revert the last mutation
+       |  undo                                       Revert the last mutation; the last $MaxUndo are kept
        |
        |  help                                       Show this message
        |  exit / quit / Ctrl-D                       End the session

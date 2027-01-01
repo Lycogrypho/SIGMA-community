@@ -52,6 +52,8 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   word. The preview and `sigma reverse` now list it as removed, and the import removes it. A line
   that sets a module's state in a form SIGMA does not read is listed as not readable, and the
   project keeps the state it has.
+- A simulation run with more than 10,000 injections can no longer be recorded as a scenario: it is
+  refused, and the run goes on. The interactive session's `undo` goes back 1,000 edits at most.
 - `RuntimeValueSource.stopTicking` stops the clock at once: a tick that had just started could still
   move it after the call returned.
 - **Reading an edited phase file back keeps the rest of the phase.** `sigma reverse` and the web

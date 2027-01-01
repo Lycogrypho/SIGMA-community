@@ -110,3 +110,15 @@ class SimMultiUnitSpec extends AnyFunSpec with Matchers:
         sim.step() shouldBe Right(())
         recorded() shouldBe (expected, at + 1, Vector.empty)
       }
+
+    // Without its first injections a scenario would not replay the run.
+    it("refuses to record a run with more injections than it keeps, and still takes them (F_0033)"):
+      withRun { (sim, c, ns) =>
+        c.writeValue(new NodeId(ns, "Plant/Plant/U-02/runtime/phase_cmd/Reset"), java.lang.Boolean.TRUE)
+        eventually(value(c, ns, "U-02/runtime/phase_state") == idle) shouldBe true
+        sim.pause() shouldBe Right(())
+        (1 to 10000).foreach(i => sim.inject("LT-01", i))
+        sim.record("r").map(_.injections.size) shouldBe Right(10000)
+        (1 to 5).foreach(_ => sim.inject("LT-01", 7.0) shouldBe Right(()))
+        sim.record("r").left.getOrElse("recorded") should include("10000")
+      }

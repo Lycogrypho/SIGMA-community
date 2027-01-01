@@ -80,6 +80,17 @@ class ReplSpec extends AnyFunSpec:
       val out = keepsSession(s"load $file")
       assert(out.contains("[repl] ERROR") && out.contains(file.toString), out)
 
+  describe("undo (F_0033)"):
+
+    it("keeps the last 1000 edits, and says so when there is no more to undo"):
+      val oldest = SigmaProject(cells = Vector(cell.copy(name = "oldest")))
+      val full   = session.copy(history = oldest +: Vector.fill(999)(SigmaProject(cells = Vector(cell))))
+      val edited = Repl.processLine("rename cell cell1 cell2", full).get
+      assert(edited.history.size == 1000)
+      assert(!edited.history.contains(oldest))
+      assert(Repl.processLine("undo", edited).get.project == session.project)
+      assert(output("undo", session).contains("1000"))
+
   // ── validate and generate run the CLI's bodies (SIGMA F_0079) ──
   // The REPL hand-rolled both: `validate` ran `processCell` alone, `generate` neither
   // flattened nor wrote through `GuardedOutput`.
