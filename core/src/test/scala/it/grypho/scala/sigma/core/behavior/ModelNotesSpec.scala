@@ -62,6 +62,13 @@ class ModelNotesSpec extends AnyFunSpec with Matchers:
       unitNotes(speed(cmdParam("Speed"))).head should include("turns on SC-01")
       unitNotes(speed(cmdLiteral(0.0))) shouldBe empty
 
+    it("counts what an analog output takes while its controller is inactive, as it is after a download (F_0102)"):
+      def handed(otherwise: CommandValue.Fixed) =
+        inlet(state("auto")(command(cm(sc), "set", CommandValue.Ac(Tag("AC-01"), "S", otherwise))))
+      unitNotes(handed(CommandValue.Literal(40.0))).head should include("turns on SC-01")
+      unitNotes(handed(CommandValue.Param(ParamRef("Speed")))).head should include("turns on SC-01")
+      unitNotes(handed(CommandValue.Literal(0.0))) shouldBe empty
+
     it("does not count a command parked on AlwaysFalse"):
       unitNotes(inlet(state("open")(command(cm(xv), "open", ConditionRef.AlwaysFalse)))) shouldBe empty
 

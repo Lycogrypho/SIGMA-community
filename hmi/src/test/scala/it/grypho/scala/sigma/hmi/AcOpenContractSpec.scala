@@ -103,7 +103,8 @@ class AcOpenContractSpec extends AnyFunSpec with Matchers:
       val st  = platforms.named("st").fold(e => fail(e), identity)
       val out = Files.createTempDirectory("sigma-no-contract")
       try
-        open(GenerateRun.run(st, project, out.resolve("a"), None, force = false, None)).map(_.notes) shouldBe
+        // The project has a note of its own too: its only state gives the AO 25 before any phase runs (F_0102).
+        open(GenerateRun.run(st, project, out.resolve("a"), None, force = false, None)).map(_.notes.filter(_ == AcContractPort.Absent)) shouldBe
           Right(Vector(AcContractPort.Absent))
         open(ProjectDto.toHierarchy(project)).acContract.notice shouldBe Some(AcContractPort.Absent)
       finally Files.walk(out).sorted(java.util.Comparator.reverseOrder()).forEach(Files.delete)

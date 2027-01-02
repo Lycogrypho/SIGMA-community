@@ -40,16 +40,20 @@ object ModelNotes:
     unit.equipmentModules.flatMap(em => notes(em.id, em, inStopped.get(em.id), inStopped.contains(em.id)))
 
   /** Whether a command of `em` turns its output on: a digital one started or opened, an analog one
-    * given a parameter or a number other than 0. What a parameter of a digital output or a controller
-    * gives is not known here. */
+    * given a parameter or a number other than 0. One handed to a controller takes its `otherwise`, since
+    * a controller is inactive after a download (F_0102). What a parameter of a digital output gives is
+    * not known here. */
   private def turnsOn(em: EquipmentModule): Command => Boolean =
     val types = CompositeCm.commandChannels(em.controlModules) ++
       em.controlModules.collect { case c: PrimitiveCM => c.tag -> c.cmType }
+    def drives(v: CommandValue): Boolean = v match
+      case CommandValue.Literal(x)          => x != 0.0
+      case CommandValue.Param(_)            => true
+      case CommandValue.Ac(_, _, otherwise) => drives(otherwise)
     c => !c.guards.contains(ConditionRef.AlwaysFalse) && ((types.get(c.target.tag), c.value) match
-      case (Some(CmType.DO), None)                          => Set("start", "on", "open")(c.action.toLowerCase)
-      case (Some(CmType.AO), Some(CommandValue.Literal(x))) => x != 0.0
-      case (Some(CmType.AO), Some(CommandValue.Param(_)))   => true
-      case _                                                => false)
+      case (Some(CmType.DO), None)    => Set("start", "on", "open")(c.action.toLowerCase)
+      case (Some(CmType.AO), Some(v)) => drives(v)
+      case _                          => false)
 
   /** The transitions of `phase` that leave a transitional state. It advances by itself, so such an exit
     * moves nothing: the simulation and the generated code only start the sub-statuses again (F_0069).
