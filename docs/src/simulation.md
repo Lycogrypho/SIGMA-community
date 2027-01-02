@@ -62,16 +62,16 @@ val m2 = Tag("M-02")
 val pump = equipmentModule("EM-PUMP", "Transfer pump")(
   controls(dOut(p1, "Pump motor")),
   states(
-    state("run")(command(cm(p1), "start")),
-    state("stop")(command(cm(p1), "stop"))
+    state("stop")(command(cm(p1), "stop")),
+    state("run")(command(cm(p1), "start"))
   )
 )
 
 val filler = equipmentModule("EM-FILL", "Filler")(
   controls(dOut(xv, "Inlet valve")),
   states(
-    state("filling")(command(cm(xv), "open")).commanding(device(emRef("EM-PUMP"), stateRef("run"))),
-    state("paused")(command(cm(xv), "close"))
+    state("paused")(command(cm(xv), "close")),
+    state("filling")(command(cm(xv), "open")).commanding(device(emRef("EM-PUMP"), stateRef("run")))
   ),
   innerEms(pump)
 )
@@ -93,8 +93,8 @@ val capUnit = processUnit("CAP", "Capper")(
     equipmentModule("EM-CAP", "Capping head")(
       controls(dOut(m2, "Capping motor")),
       states(
-        state("on")(command(cm(m2), "start")),
-        state("off")(command(cm(m2), "stop"))
+        state("off")(command(cm(m2), "stop")),
+        state("on")(command(cm(m2), "start"))
       )
     )
   ),

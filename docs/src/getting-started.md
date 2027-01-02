@@ -62,8 +62,8 @@ val inlet = equipmentModule("EM-01-01", "Inlet")(
     dOut(xv, "Inlet valve", interlock = condRef("Not full"))
   ),
   states(
-    state("filling")(command(cm(xv), "open")),
-    state("closed")(command(cm(xv), "close"))
+    state("closed")(command(cm(xv), "close")),
+    state("filling")(command(cm(xv), "open"))
   )
 )
 
@@ -81,6 +81,9 @@ val cell = processCell("plant", "Storage")(
 )
 val project = SigmaProject(cells = Vector(cell))
 ```
+
+The inlet declares `closed` before `filling` because the first state declared is the one the
+generated module is in after a download, before any phase runs. Declare the safe state first.
 
 ## Validating it
 

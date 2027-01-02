@@ -29,3 +29,62 @@ class ModelNotesSpec extends AnyFunSpec with Matchers:
     it("is not noted when it only changes the sub-status, or is parked"):
       notes("completing", TransitionTarget.ToSubStatus("b")) shouldBe empty
       notes("completing", TransitionTarget.ToPhase("drain"), ConditionRef.AlwaysFalse) shouldBe empty
+
+  /** D_0100 — a generated equipment module is in its first declared state after a download. */
+  describe("the state an equipment module starts in"):
+    import dsl.*
+
+    val xv = Tag("XV-01")
+    val sc = Tag("SC-01")
+    val p1 = Tag("P-01")
+
+    def unitNotes(em: EquipmentModule, phase: Phase = Phase.empty("fill")): Vector[String] =
+      ModelNotes.of(Vector(processCell("C", "c")(processUnit("U1", "u")(conditions(), equipment(em), phases(stateMachine)(phase)))))
+
+    def inlet(ss: State*): EquipmentModule =
+      equipmentModule("EM-01", "Inlet")(controls(dOut(xv, "Inlet valve"), aOut(sc, "Speed")), states(ss*))
+
+    val open   = state("open")(command(cm(xv), "Open"))
+    val closed = state("closed")(command(cm(xv), "close"), command(cm(sc), "set", cmdLiteral(0.0)))
+
+    it("is noted when it turns an output on, with its place, its state and the outputs"):
+      unitNotes(inlet(open, closed)) shouldBe Vector(
+        "cell 'C' / unit 'U1' / equipment module 'EM-01' / after a download it is in its first state, 'open', which " +
+          "turns on XV-01 before any phase runs. Declare a safe state first")
+
+    it("is not noted when it turns nothing on, or when there is none"):
+      unitNotes(inlet(closed, open)) shouldBe empty
+      unitNotes(inlet()) shouldBe empty
+
+    it("counts an analog output that is given a value other than 0"):
+      def speed(v: CommandValue) = inlet(state("run")(command(cm(sc), "set", v)))
+      unitNotes(speed(cmdLiteral(40.0))).head should include("turns on SC-01")
+      unitNotes(speed(cmdParam("Speed"))).head should include("turns on SC-01")
+      unitNotes(speed(cmdLiteral(0.0))) shouldBe empty
+
+    it("does not count a command parked on AlwaysFalse"):
+      unitNotes(inlet(state("open")(command(cm(xv), "open", ConditionRef.AlwaysFalse)))) shouldBe empty
+
+    it("is not noted when the first phase chooses the state in Stopped"):
+      def stopped(slot: PhaseSlot) = Phase.empty("fill").withSlot("stopped", slot)
+      val close = DeviceStatus(emRef("EM-01"), stateRef("closed"))
+      unitNotes(inlet(open, closed), stopped(PhaseSlot.Flat(Vector(close)))) shouldBe empty
+      unitNotes(inlet(open, closed), stopped(PhaseSlot.Machine(Vector(SubStatus("a", Vector(close))), Vector.empty))) shouldBe empty
+      unitNotes(inlet(open, closed), Phase.empty("fill").withSlot("aborted", PhaseSlot.Flat(Vector(close)))) should have size 1
+
+    it("follows the parent's state into an inner module, and its own first state where the parent names none"):
+      val pump = equipmentModule("PUMP", "Pump")(controls(dOut(p1, "Pump")),
+        states(state("run")(command(cm(p1), "start")), state("off")(command(cm(p1), "stop"))))
+      def skid(first: State) = equipmentModule("SKID", "Skid")(controls(), states(first), innerEms(pump))
+      unitNotes(skid(state("idle")())) shouldBe Vector(
+        "cell 'C' / unit 'U1' / equipment module 'SKID/PUMP' / after a download it is in its first state, 'run', which " +
+          "turns on P-01 before any phase runs. Declare a safe state first")
+      unitNotes(skid(state("idle")().commanding(device(emRef("PUMP"), stateRef("off"))))) shouldBe empty
+      unitNotes(skid(state("feed")().commanding(device(emRef("PUMP"), stateRef("run"))))) shouldBe Vector(
+        "cell 'C' / unit 'U1' / equipment module 'SKID/PUMP' / after a download it is in state 'run', by its parent's " +
+          "first state, which turns on P-01 before any phase runs. Declare a safe state first")
+      // Stopped chooses the skid's state, which reaches the pump only when it names it.
+      def inStopped(skidState: State) = unitNotes(skid(skidState), Phase.empty("fill").withSlot("stopped",
+        PhaseSlot.Flat(Vector(device(emRef("SKID"), stateRef(skidState.name))))))
+      inStopped(state("feed")().commanding(device(emRef("PUMP"), stateRef("run")))) shouldBe empty
+      inStopped(state("idle")()) should have size 1

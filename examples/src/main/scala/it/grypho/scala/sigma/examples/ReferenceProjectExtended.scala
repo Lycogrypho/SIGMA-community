@@ -61,8 +61,8 @@ object ReferenceProjectExtended:
         dOut(ht, "Heater", interlock = condRef("Level over minimum"))
       ),
       states(
-        state("heating")(command(cm(ht), "start", condRef("Level over minimum"))),
-        state("off")(command(cm(ht), "stop"))
+        state("off")(command(cm(ht), "stop")),
+        state("heating")(command(cm(ht), "start", condRef("Level over minimum")))
       )
     )
 
@@ -77,6 +77,7 @@ object ReferenceProjectExtended:
         ai(st, "Mixer Actual Speed")
       ),
       states(
+        state("off")(command(cm(mm), "stop")),
         state("mixing low speed")(
           command(cm(mm), "start", cmdParam("Slow speed"), condRef("Level over minimum"))
         ),
@@ -85,8 +86,7 @@ object ReferenceProjectExtended:
         ),
         state("stirring")(
           command(cm(mm), "start", cmdParam("Stirring speed"), condRef("Timer 1s"), condRef("Level over minimum"))
-        ),
-        state("off")(command(cm(mm), "stop"))
+        )
       )
     )
 
@@ -103,9 +103,9 @@ object ReferenceProjectExtended:
         dOut(xo, "Outlet Valve")
       ),
       states(
+        state("holding")(command(cm(xi), "Close"), command(cm(xo), "Close")),
         state("filling")(command(cm(xi), "Open", condRef("Level below maximum"))),
-        state("draining")(command(cm(xo), "Open", condRef("Level not null"))),
-        state("holding")(command(cm(xi), "Close"), command(cm(xo), "Close"))
+        state("draining")(command(cm(xo), "Open", condRef("Level not null")))
       )
     )
 

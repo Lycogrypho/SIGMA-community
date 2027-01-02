@@ -83,6 +83,12 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   Learn commanded by the PLC set it too, in Structured Text and in the simulation. Learn and hybrid
   mode, the PLC's own parameter edit and a tuning the PLC allows now count as explanations, beside
   an answered request. Generate the controller again to have it.
+- **Check the first state of each equipment module.** After a download, the generated module is in
+  the first state it declares, before any phase runs, and its outputs follow that state once they
+  are enabled. Our own examples declared `heating` or `filling` first; they now declare the safe
+  state first. `sigma validate`, `sigma generate` and the web interface's generate print a note for
+  a module that would start with an output on. It is a note, not an error. Changing the order of the
+  states changes their numbers in the generated code, so generate and download the whole controller.
 
 ## 1.0.0
 

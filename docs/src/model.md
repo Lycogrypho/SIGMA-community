@@ -31,6 +31,11 @@ None of these is visible in a type signature, and each changes how a result read
   unit's top-level equipment modules. An EM's state commands the EM's own control modules and
   puts its direct children in states, passing its parameters into theirs. A child its parent's
   state does not name keeps its last state. A phase naming an inner EM by slash path is refused.
+- **An EM starts in the first state it declares.** After a download the generated module is in that
+  state, before any phase runs, and its outputs follow it as soon as an operator enables them. So
+  declare the safe state first, or name one in the `stopped` state of the unit's first phase.
+  `sigma validate` and `sigma generate` print a note for an EM that would start with an output on.
+  The simulation does not show this: there an EM has no state until it is commanded.
 - **A parameter has a kind: `Real`, `Bool` or `Str`.** A `Bool` is 0 or 1 on every numeric path.
   A `Str` travels beside the numbers — retained, shown, written over OPC UA, exported to the
   SCADA — and is read by no logic: no condition and no command takes text.
@@ -209,6 +214,7 @@ val mixer = equipmentModule("MIX", "Mixer")(
     dOut(Tag("M-30"), "Motor")
   ),
   states(
+    state("off")(command(cm(Tag("M-30")), "stop")),
     state("run")(command(cm(Tag("M-30")), "start"), command(cm(Tag("SC-30")), "set", cmdParam("Speed"))),
     state("boost")(command(cm(Tag("SC-30")), "set", cmdParam("Fast")))
   )

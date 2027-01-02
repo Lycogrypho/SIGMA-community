@@ -62,7 +62,7 @@ val xo = Tag("XO-01-01-01")
 val mixer = equipmentModule("EM-01-02", "Mixer")(
   parameters(), controls(), states(state("mixing low speed")()))
 val tank = equipmentModule("EM-01-03", "Tank")(
-  parameters(), controls(), states(state("filling")(), state("holding")(), state("draining")()))
+  parameters(), controls(), states(state("holding")(), state("filling")(), state("draining")()))
 ```
 
 ### 2.1 Condition catalog
@@ -106,11 +106,14 @@ val heater = equipmentModule(heaterEm, "Heater")(
     dOut(ht, "Heater", interlock = condRef("Level over minimum"))
   ),
   states(
-    state("heating")(command(cm(ht), "start", condRef("Level over minimum"))),
-    state("off")(command(cm(ht), "stop"))
+    state("off")(command(cm(ht), "stop")),
+    state("heating")(command(cm(ht), "start", condRef("Level over minimum")))
   )
 )
 ```
+
+The order of the states matters once: after a download, the generated module is in the first one
+declared. So `off` comes before `heating`.
 
 `Setpoint` is a `Real` parameter. A parameter may also be `boolParameter("name")`, an on/off
 value a digital output's command can follow (`command(cm(ht), "set", cmdParam("name"))`), or

@@ -143,6 +143,17 @@
               ],
               "states": [
                 {
+                  "name": "off",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "HT-01-01-01"
+                      },
+                      "action": "stop"
+                    }
+                  ]
+                },
+                {
                   "name": "heating",
                   "commands": [
                     {
@@ -155,17 +166,6 @@
                           "name": "Level over minimum"
                         }
                       ]
-                    }
-                  ]
-                },
-                {
-                  "name": "off",
-                  "commands": [
-                    {
-                      "target": {
-                        "tag": "HT-01-01-01"
-                      },
-                      "action": "stop"
                     }
                   ]
                 }
@@ -213,6 +213,17 @@
                 }
               ],
               "states": [
+                {
+                  "name": "off",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "M-01-02-01"
+                      },
+                      "action": "stop"
+                    }
+                  ]
+                },
                 {
                   "name": "mixing low speed",
                   "commands": [
@@ -273,17 +284,6 @@
                           "name": "Level over minimum"
                         }
                       ]
-                    }
-                  ]
-                },
-                {
-                  "name": "off",
-                  "commands": [
-                    {
-                      "target": {
-                        "tag": "M-01-02-01"
-                      },
-                      "action": "stop"
                     }
                   ]
                 }
@@ -348,6 +348,23 @@
               ],
               "states": [
                 {
+                  "name": "holding",
+                  "commands": [
+                    {
+                      "target": {
+                        "tag": "XV-01-03-01"
+                      },
+                      "action": "Close"
+                    },
+                    {
+                      "target": {
+                        "tag": "XV-01-03-02"
+                      },
+                      "action": "Close"
+                    }
+                  ]
+                },
+                {
                   "name": "filling",
                   "commands": [
                     {
@@ -376,23 +393,6 @@
                           "name": "Level not null"
                         }
                       ]
-                    }
-                  ]
-                },
-                {
-                  "name": "holding",
-                  "commands": [
-                    {
-                      "target": {
-                        "tag": "XV-01-03-01"
-                      },
-                      "action": "Close"
-                    },
-                    {
-                      "target": {
-                        "tag": "XV-01-03-02"
-                      },
-                      "action": "Close"
                     }
                   ]
                 }

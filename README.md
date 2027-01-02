@@ -166,7 +166,7 @@ val cell = processCell("plant", "Storage")(
     conditions(),
     equipment(equipmentModule("EM-01", "Inlet")(
       parameters(), controls(dOut(Tag("XV-01"), "Inlet valve")),
-      states(state("open")(command(cm(Tag("XV-01")), "open")))
+      states(state("closed")(command(cm(Tag("XV-01")), "close")), state("open")(command(cm(Tag("XV-01")), "open")))
     )),
     phases(stateMachine)(phase("fill")(execute(device(emRef("EM-01"), stateRef("open")))))
   )

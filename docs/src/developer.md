@@ -1141,7 +1141,7 @@ and the editor takes the kind as free text. Validation does not say so;
 notes (`GenerateResult.notes`, printed by the CLI, returned by the HMI's route) and the HMI's
 banner (`acContract.notice`) (SIGMA F_0202). The same notes carry what `ModelNotes.of` finds in the
 model: something allowed that probably does not do what was meant, such as a transition out of a
-state that advances by itself. `sigma validate` prints it too, and it refuses nothing; what cannot be
+state that advances by itself, or an equipment module whose first state turns an output on. `sigma validate` prints it too, and it refuses nothing; what cannot be
 right is a `ValidationError` (F_0091). `AcContractPort.using` and
 `AcEntryChecksum.using` run a block under another port; `AcOpenContractSpec` uses them to show
 an installation without the contract. A test in an open module has no contract: the

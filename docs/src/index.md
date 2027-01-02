@@ -33,8 +33,8 @@ val heater = equipmentModule("EM-01-01", "Heater")(
     dOut(ht, "Heater element", interlock = condRef("Below setpoint"))
   ),
   states(
-    state("heating")(command(cm(ht), "start")),
-    state("off")(command(cm(ht), "stop"))
+    state("off")(command(cm(ht), "stop")),
+    state("heating")(command(cm(ht), "start"))
   )
 )
 

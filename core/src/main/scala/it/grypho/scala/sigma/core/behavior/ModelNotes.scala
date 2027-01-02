@@ -7,14 +7,49 @@ package it.grypho.scala.sigma.core.behavior
 object ModelNotes:
 
   /** One line for each thing to note in `cells`, which are flattened, so that a class-bound unit's
-    * phases are seen. */
+    * phases and equipment are seen. */
   def of(cells: Iterable[ProcessCell]): Vector[String] =
     for
-      cell  <- cells.toVector
-      unit  <- cell.units
-      phase <- unit.phases.phases
-      note  <- exitsWithoutEffect(phase)
-    yield s"cell '${cell.name}' / unit '${unit.id}' / phase '${phase.name}' / $note"
+      cell <- cells.toVector
+      unit <- cell.units
+      note <- unit.phases.phases.flatMap(p => exitsWithoutEffect(p).map(n => s"phase '${p.name}' / $n")) ++ startsOn(unit)
+    yield s"cell '${cell.name}' / unit '${unit.id}' / $note"
+
+  /** The equipment modules of `unit` that turn an output on before any phase runs (D_0100). After a
+    * download a generated module is in its first declared state, and an inner one in the state that
+    * state names for it. One whose state the unit's first phase sets in Stopped, which runs from the
+    * first scan, is where its author put it. */
+  private def startsOn(unit: ProcessUnit): Vector[String] =
+    val inStopped = unit.phases.phases.headOption.map(_.slot("stopped")).fold(Vector.empty[DeviceStatus]) {
+      case PhaseSlot.Flat(assignments)       => assignments
+      case PhaseSlot.Machine(subStatuses, _) => subStatuses.headOption.fold(Vector.empty)(_.assignments)
+    }.map(ds => ds.device.id -> ds.status.name).toMap
+    // `commanded` is the state named for `em`, `chosen` whether that comes from Stopped.
+    def notes(path: String, em: EquipmentModule, commanded: Option[String], chosen: Boolean): Vector[String] =
+      val state = commanded.fold(em.states.headOption)(name => em.states.find(_.name == name))
+      val here  = state.filterNot(_ => chosen).toVector.flatMap { s =>
+        val on    = s.commands.filter(turnsOn(em)).map(_.target.tag.value).distinct
+        val where = commanded.fold(s"its first state, '${s.name}',")(_ => s"state '${s.name}', by its parent's first state,")
+        Option.when(on.nonEmpty)(s"equipment module '$path' / after a download it is in $where which turns on " +
+          s"${on.mkString(", ")} before any phase runs. Declare a safe state first")
+      }
+      here ++ em.equipmentModules.flatMap { child =>
+        val named = state.flatMap(_.children.find(_.device.id == child.id)).map(_.status.name)
+        notes(s"$path/${child.id}", child, named, chosen && named.isDefined)
+      }
+    unit.equipmentModules.flatMap(em => notes(em.id, em, inStopped.get(em.id), inStopped.contains(em.id)))
+
+  /** Whether a command of `em` turns its output on: a digital one started or opened, an analog one
+    * given a parameter or a number other than 0. What a parameter of a digital output or a controller
+    * gives is not known here. */
+  private def turnsOn(em: EquipmentModule): Command => Boolean =
+    val types = CompositeCm.commandChannels(em.controlModules) ++
+      em.controlModules.collect { case c: PrimitiveCM => c.tag -> c.cmType }
+    c => !c.guards.contains(ConditionRef.AlwaysFalse) && ((types.get(c.target.tag), c.value) match
+      case (Some(CmType.DO), None)                          => Set("start", "on", "open")(c.action.toLowerCase)
+      case (Some(CmType.AO), Some(CommandValue.Literal(x))) => x != 0.0
+      case (Some(CmType.AO), Some(CommandValue.Param(_)))   => true
+      case _                                                => false)
 
   /** The transitions of `phase` that leave a transitional state. It advances by itself, so such an exit
     * moves nothing: the simulation and the generated code only start the sub-statuses again (F_0069).

@@ -73,11 +73,11 @@ class M3ExitCriterionSpec extends AnyFunSpec with Matchers:
     it("heater EM FB is named FB_TK_01_EM_01_01"):
       stFile("tank_cell", "em_TK_01_EM_01_01.st") should include("FUNCTION_BLOCK FB_TK_01_EM_01_01")
 
-    it("heater EM FB contains the heating state (index 0)"):
-      stFile("tank_cell", "em_TK_01_EM_01_01.st") should include("0:  (* heating *)")
+    it("heater EM FB contains the heating state (index 1)"):
+      stFile("tank_cell", "em_TK_01_EM_01_01.st") should include("1:  (* heating *)")
 
-    it("heater EM FB contains the off state (index 1)"):
-      stFile("tank_cell", "em_TK_01_EM_01_01.st") should include("1:  (* off *)")
+    it("heater EM FB contains the off state (index 0)"):
+      stFile("tank_cell", "em_TK_01_EM_01_01.st") should include("0:  (* off *)")
 
     // SIGMA F_0044 — the command is guarded by "Level over minimum", so the heater follows the
     // guard; SIGMA F_0004 step 4 — which reads the tank's `Min level` from its RETAIN variable;
@@ -99,12 +99,12 @@ class M3ExitCriterionSpec extends AnyFunSpec with Matchers:
     it("fill phase FB contains the Execute CASE arm"):
       stFile("tank_cell", "phase_TK_01_fill.st") should include("6:  (* Execute *)")
 
-    it("fill Execute state assigns tank EM to filling (index 0)"):
-      // tank EM-01-03 states: filling=0, draining=1, holding=2
-      stFile("tank_cell", "phase_TK_01_fill.st") should include("TK_01_EM_01_03.State := 0;  (* filling *)")
+    it("fill Execute state assigns tank EM to filling (index 1)"):
+      // tank EM-01-03 states: holding=0, filling=1, draining=2
+      stFile("tank_cell", "phase_TK_01_fill.st") should include("TK_01_EM_01_03.State := 1;  (* filling *)")
 
-    it("fill Aborting state assigns tank EM to draining (index 1)"):
-      stFile("tank_cell", "phase_TK_01_fill.st") should include("TK_01_EM_01_03.State := 1;  (* draining *)")
+    it("fill Aborting state assigns tank EM to draining (index 2)"):
+      stFile("tank_cell", "phase_TK_01_fill.st") should include("TK_01_EM_01_03.State := 2;  (* draining *)")
 
   // ── File path conventions ─────────────────────────────────────────────────
 
