@@ -62,6 +62,8 @@ final class SimController(
     * one after the last run (F_0017) — the raw material a scenario is recorded from (M38.8). One more
     * than [[SimController.MaxInjections]] at most, which is how [[record]] knows there were more (F_0033). */
   private var injections: Vector[(Int, String, Double)] = Vector.empty
+  /** True once this run was rebuilt by [[reload]]: [[record]] refuses it (F_0051). */
+  private var reloaded = false
 
   /** True while a simulation is active. */
   def isRunning: Boolean = lock.synchronized(running.isDefined)
@@ -100,6 +102,7 @@ final class SimController(
             running     = Some((server, run))
             startedFrom = Some(SimController.Started(raw, proj, cellId, run.units.map((u, vs) => u -> vs.phase.name).toMap))
             injections  = Vector.empty
+            reloaded    = false
             nodesChanged()
             Right(())
           catch
@@ -198,6 +201,7 @@ final class SimController(
           yield
             running     = Some((server, run))
             startedFrom = Some(SimController.Started(raw, proj, cellId, run.units.map((u, vs) => u -> vs.phase.name).toMap))
+            reloaded    = true
         case _ => Left("no simulation is running")
     }
 
@@ -216,7 +220,8 @@ final class SimController(
     * guesswork about which intermediate states were meant.
     *
     * Refused past [[SimController.MaxInjections]]: a scenario without all of them would not replay the
-    * run (F_0033).
+    * run (F_0033). Refused after a [[reload]] too: the run went on from the states it had, with its ticks
+    * counted again from 0, while a replay starts every unit from Stopped (F_0051).
     */
   def record(name: String): Either[String, Scenario] =
     lock.synchronized {
@@ -225,6 +230,9 @@ final class SimController(
           val started = run.units.filter((_, vs) => vs.snapshot.phaseState != PhaseState.Stopped)
           if name.trim.isEmpty then Left("scenario name must not be blank")
           else if started.isEmpty then Left("no unit has been started, so there is nothing to record")
+          else if reloaded then
+            Left("this run was reloaded after an edit, and a scenario cannot start from the states it had then: " +
+              "stop it, start again and record the new run")
           else if injections.sizeIs > SimController.MaxInjections then
             Left(s"this run has had more than ${SimController.MaxInjections} injections, too many for a scenario: " +
               "stop it, start again and record a shorter one")

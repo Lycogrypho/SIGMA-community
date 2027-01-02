@@ -122,3 +122,22 @@ class SimMultiUnitSpec extends AnyFunSpec with Matchers:
         (1 to 5).foreach(_ => sim.inject("LT-01", 7.0) shouldBe Right(()))
         sim.record("r").left.getOrElse("recorded") should include("10000")
       }
+
+    // A reload carries the states over and starts the ticks again; a replay starts every unit from Stopped.
+    it("refuses to record a run that was reloaded, until it is started again (F_0051)"):
+      withRun { (sim, c, ns) =>
+        def reset() =
+          c.writeValue(new NodeId(ns, "Plant/Plant/U-02/runtime/phase_cmd/Reset"), java.lang.Boolean.TRUE)
+          eventually(sim.status(Some("U-02")).outerState.contains("Idle")) shouldBe true
+        reset()
+        sim.inject("LT-01", 5.0) shouldBe Right(())
+        sim.reload() shouldBe Right(())
+        sim.status(Some("U-02")).outerState shouldBe Some("Idle")
+        sim.record("r").left.getOrElse("recorded") should include("reloaded")
+        sim.stop() shouldBe Right(())
+        sim.start("Plant", "U-01", "fill") shouldBe Right(())
+        c.disconnect()
+        c.connect()
+        reset()
+        sim.record("r").map(_.injections) shouldBe Right(Vector.empty)
+      }

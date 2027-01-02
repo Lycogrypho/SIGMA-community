@@ -320,8 +320,9 @@ controller's SCADA blocks under the node ids its own server would publish. Units
 cells keep their nodes, at zero, and route no write to the run. The clock can be paused,
 stepped and resumed; injections made by hand can be recorded as a scenario; and after an
 edit, the run can be rebuilt in place, keeping every unit's signals, outer state and
-parameter values while timers and the tick count restart. The node layout and the operator
-screens are on [OPC UA and the HMI](opc-hmi.md).
+parameter values while timers and the tick count restart. A run rebuilt this way cannot be
+recorded, because a scenario starts every unit from Stopped: stop it and start it again
+first. The node layout and the operator screens are on [OPC UA and the HMI](opc-hmi.md).
 
 ## Further reading
 

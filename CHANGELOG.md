@@ -54,6 +54,8 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   project keeps the state it has.
 - A simulation run with more than 10,000 injections can no longer be recorded as a scenario: it is
   refused, and the run goes on. The interactive session's `undo` goes back 1,000 edits at most.
+- A simulation run that was reloaded after an edit can no longer be recorded as a scenario. The
+  recording mixed the ticks from before and after the reload, so it did not replay the run.
 - `RuntimeValueSource.stopTicking` stops the clock at once: a tick that had just started could still
   move it after the call returned.
 - **Reading an edited phase file back keeps the rest of the phase.** `sigma reverse` and the web
