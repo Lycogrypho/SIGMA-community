@@ -16,6 +16,7 @@ import java.security.cert.X509Certificate
 import java.util.concurrent.{ExecutionException, TimeUnit}
 import java.util.function.Supplier
 import java.util.{List as JList}
+import scala.annotation.tailrec
 import scala.jdk.CollectionConverters.*
 import scala.jdk.OptionConverters.*
 import scala.util.control.NonFatal
@@ -50,7 +51,11 @@ final case class BrowsedNode(nodeId: NodeId, browseName: String, nodeClass: Node
 final class OpcClient(val endpointUrl: String, val security: OpcSecurity,
                       val discoverySeconds: Long = OpcClient.DiscoverySeconds):
 
+  /** Held by [[connect]] and [[disconnect]], one at a time (F_0034): two threads that connected at once
+    * each opened a session, and only the last one was ever closed. */
+  private val lifecycle = new Object
   @volatile private var _client: Option[OpcUaClient] = None
+  /** Guarded by [[lifecycle]]. */
   private var _trustList: Option[FileBasedTrustListManager] = None
 
   private def client: OpcUaClient =
@@ -67,8 +72,9 @@ final class OpcClient(val endpointUrl: String, val security: OpcSecurity,
     * `rejected/`), and [[IdentityRefused]] when it refuses the identity. Nothing is retried.
     *
     * A client already connected is disconnected first, its subscriptions with it: a second
-    * `connect` replaces the session rather than leaving the first one open (SIGMA F_0150). */
-  def connect(): Unit =
+    * `connect` replaces the session rather than leaving the first one open (SIGMA F_0150). Called from
+    * several threads, it connects one after the other, and the last session stays (F_0034). */
+  def connect(): Unit = lifecycle.synchronized {
     disconnect()
     val offered  = discover()
     val host     = OpcSecurity.hostOf(endpointUrl).getOrElse("")
@@ -98,19 +104,26 @@ final class OpcClient(val endpointUrl: String, val security: OpcSecurity,
       _trustList = trustList
     catch
       case NonFatal(e) =>
-        created.foreach(c => try c.disconnect() catch case NonFatal(_) => ())
+        created.foreach(close)
         trustList.foreach(_.close())
         throw refusal(e, validator).getOrElse(e)
+  }
 
-  /** Disconnect and release the client.  No-op if not connected. */
-  def disconnect(): Unit =
-    _client.foreach { c =>
-      try c.disconnect()
-      catch case _: Exception => ()
-      finally _client = None
-    }
+  /** Disconnect and release the client.  No-op if not connected. Waits for a [[connect]] in progress
+    * on another thread, and at most [[OpcClient.DisconnectSeconds]] for the server. */
+  def disconnect(): Unit = lifecycle.synchronized {
+    _client.foreach(c => try close(c) finally _client = None)
     _trustList.foreach(t => try t.close() catch case NonFatal(_) => ())
     _trustList = None
+  }
+
+  /** Close `c`, whatever it answers. Milo's own `disconnect` waits without a limit, which would keep
+    * every later [[connect]] out (F_0034). */
+  private def close(c: OpcUaClient): Unit =
+    try c.disconnectAsync().get(OpcClient.DisconnectSeconds, TimeUnit.SECONDS)
+    catch
+      case _: InterruptedException => Thread.currentThread.interrupt()
+      case _: Exception            => ()
 
   private def discover(): Vector[EndpointDescription] =
     try DiscoveryClient.getEndpoints(endpointUrl).get(discoverySeconds, TimeUnit.SECONDS).asScala.toVector
@@ -150,7 +163,8 @@ final class OpcClient(val endpointUrl: String, val security: OpcSecurity,
       .collect { case ns: Array[String] => ns.indexOf(uri) }
       .getOrElse(-1)
 
-  /** Browse the direct children of `parentNodeId` (forward, hierarchical). */
+  /** Browse the direct children of `parentNodeId` (forward, hierarchical): all of them, also from a
+    * server that returns a few at a time (F_0034). Throws when it refuses to go on after some. */
   def browse(parentNodeId: NodeId = StdIds.ObjectsFolder): Vector[BrowsedNode] =
     val desc = new BrowseDescription(
       parentNodeId,
@@ -160,20 +174,26 @@ final class OpcClient(val endpointUrl: String, val security: OpcSecurity,
       Unsigned.uint(3),   // NodeClass mask: Object | Variable
       Unsigned.uint(63)   // BrowseResultMask: All
     )
-    val result = client.browse(desc)
-    Option(result.getReferences).map(_.toVector).getOrElse(Vector.empty).flatMap { ref =>
-      ref.getNodeId.toNodeId(client.getNamespaceTable).toScala.map { nodeId =>
+    val c = client   // one session for every page: a continuation point belongs to it
+    @tailrec def pages(page: BrowseResult, before: Vector[ReferenceDescription]): Vector[ReferenceDescription] =
+      val all = before ++ Option(page.getReferences).fold(Vector.empty)(_.toVector)
+      Option(page.getContinuationPoint).filterNot(_.isNullOrEmpty) match
+        case None       => all
+        case Some(more) =>
+          val next = c.browseNext(false, JList.of(more)).getResults()(0)
+          if !next.getStatusCode.isGood then
+            throw IllegalStateException(s"Browse of $parentNodeId stopped after ${all.size} nodes: ${next.getStatusCode}")
+          pages(next, all)
+    pages(c.browse(desc), Vector.empty).flatMap { ref =>
+      ref.getNodeId.toNodeId(c.getNamespaceTable).toScala.map { nodeId =>
         BrowsedNode(nodeId, ref.getBrowseName.getName, ref.getNodeClass)
       }
     }
 
-  /** Recursively browse from `parentNodeId` and return only Variable nodes. */
+  /** Recursively browse from `parentNodeId` and return only Variable nodes, each once, however many
+    * folders hold it. */
   def browseVariables(parentNodeId: NodeId = StdIds.ObjectsFolder): Vector[BrowsedNode] =
-    browse(parentNodeId).flatMap {
-      case n @ BrowsedNode(_, _, NodeClass.Variable) => Vector(n)
-      case BrowsedNode(nodeId, _, NodeClass.Object)  => browseVariables(nodeId)
-      case _                                          => Vector.empty
-    }
+    OpcClient.variablesUnder(parentNodeId)(browse(_))
 
   /** Read the Value attribute of `nodeId`. */
   def readValue(nodeId: NodeId): DataValue =
@@ -290,6 +310,24 @@ object OpcClient:
   /** How long endpoint discovery may take before `connect` gives up, unless the client is made
     * with another bound. */
   val DiscoverySeconds: Long = 10L
+
+  /** How long `disconnect` waits for the session to close: twice the 5 s Milo 1.2 gives the server. */
+  private val DisconnectSeconds: Long = 10L
+
+  /** The variables under `root`, each once and in the order met, through `browse` (a node's direct
+    * children) and not into the nodes of `skip`. An address space is a graph: folders may hold each
+    * other, so a node already met is not entered again (F_0034). */
+  private[sigma] def variablesUnder(root: NodeId, skip: Set[NodeId] = Set.empty)(
+      browse: NodeId => Vector[BrowsedNode]): Vector[BrowsedNode] =
+    @tailrec def go(todo: List[BrowsedNode], met: Set[NodeId], found: Vector[BrowsedNode]): Vector[BrowsedNode] =
+      todo match
+        case Nil                              => found
+        case n :: rest if met(n.nodeId)       => go(rest, met, found)
+        case n :: rest => n.nodeClass match
+          case NodeClass.Variable => go(rest, met + n.nodeId, found :+ n)
+          case NodeClass.Object   => go(browse(n.nodeId).toList ::: rest, met + n.nodeId, found)
+          case _                  => go(rest, met, found)
+    go(browse(root).toList, skip + root, Vector.empty)
 
   /** The status codes by which a server refuses a session's identity: Bad_UserAccessDenied,
     * Bad_IdentityTokenInvalid, Bad_IdentityTokenRejected. Their fixed OPC UA values, because

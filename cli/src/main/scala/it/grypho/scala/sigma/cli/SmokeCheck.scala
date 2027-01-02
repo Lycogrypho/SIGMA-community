@@ -3,7 +3,6 @@ package it.grypho.scala.sigma.cli
 import it.grypho.scala.sigma.comm.{BrowsedNode, ModbusValueSource, OpcClient, OpcSecurity}
 import it.grypho.scala.sigma.signals.{IntSignal, ModbusRegister, SignalValue, Tag}
 import org.eclipse.milo.opcua.stack.core.types.builtin.NodeId
-import org.eclipse.milo.opcua.stack.core.types.enumerated.NodeClass
 
 /** Standalone PLC connectivity check.
   *
@@ -141,14 +140,8 @@ object SmokeCheck:
     * Milo's per-session diagnostics in the server's local namespace included: both prove the
     * connection, not the application (SIGMA F_0135, SIGMA F_0142). */
   private[cli] def applicationVariables(browse: NodeId => Vector[BrowsedNode]): Vector[BrowsedNode] =
-    def walk(id: NodeId): Vector[BrowsedNode] = browse(id).flatMap { n =>
-      if n.nodeId == ServerObject then Vector.empty
-      else n.nodeClass match
-        case NodeClass.Variable => Vector(n)
-        case NodeClass.Object   => walk(n.nodeId)
-        case _                  => Vector.empty
-    }
-    walk(ObjectsFolder).filter(_.nodeId.getNamespaceIndex.intValue != 0)
+    OpcClient.variablesUnder(ObjectsFolder, skip = Set(ServerObject))(browse)
+      .filter(_.nodeId.getNamespaceIndex.intValue != 0)
 
   private val ObjectsFolder = new NodeId(0, 85)
   private val ServerObject  = new NodeId(0, 2253)

@@ -134,3 +134,10 @@ class SmokeCheckSpec extends AnyFunSpec with Matchers:
         objects       -> Vector(server, app),
         server.nodeId -> Vector(session),
         app.nodeId    -> Vector(appVar)))) shouldBe Vector(appVar)
+
+    it("ends on folders that hold each other, and counts a variable once (F_0034)"):
+      val inner = BrowsedNode(new NodeId(2, "Device/Inner"), "Inner", NodeClass.Object)
+      SmokeCheck.applicationVariables(tree(Map(
+        objects      -> Vector(app),
+        app.nodeId   -> Vector(inner, appVar),
+        inner.nodeId -> Vector(app, appVar)))) shouldBe Vector(appVar)

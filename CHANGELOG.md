@@ -54,6 +54,11 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   project keeps the state it has.
 - A simulation run with more than 10,000 injections can no longer be recorded as a scenario: it is
   refused, and the run goes on. The interactive session's `undo` goes back 1,000 edits at most.
+- **Browsing an OPC UA server finds every node, once.** `OpcClient.browse` stopped at the first page
+  of a server that returns a few nodes at a time, and `browseVariables` never ended on folders that
+  hold each other. `sigma smoke-check` had the same two faults.
+- Connecting an `OpcClient` from several threads at once leaves one session, where the others stayed
+  open on the server. `disconnect` waits 10 seconds at most.
 - A simulation run that was reloaded after an edit can no longer be recorded as a scenario. The
   recording mixed the ticks from before and after the reload, so it did not replay the run.
 - `RuntimeValueSource.stopTicking` stops the clock at once: a tick that had just started could still
