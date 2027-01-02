@@ -107,6 +107,12 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   output that nothing commands is at 0, so it happened at every start. A value of 0 or less, or a
   range that starts there, now gives the low end of the scale. `sigma validate` and `sigma generate`
   print a note for such a range, which is the default one: give it a minimum above 0.
+- **An output goes off when its equipment module moves to a state that does not command it.** In
+  Structured Text it kept its last command, so an inlet opened by `filling` stayed open in a
+  `draining` that names only the outlet. 1.0.0 has this fault. An output now is off, or at 0, in
+  every state that does not command it, as the simulation has always shown. **Generate the whole
+  controller again**, and check any sequence that relied on an output staying on from one state to
+  the next: command it in both.
 
 ## 1.0.0
 

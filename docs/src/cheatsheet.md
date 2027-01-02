@@ -128,6 +128,7 @@ An EM state commands its own control modules and its direct children (SIGMA F_00
 
 | Rule | Behaviour |
 |---|---|
+| State that does not command an output | the output gets its not-commanded value (DO off, AO `0.0`), in the simulation and in the generated code: command it in every state that needs it |
 | Guard | the command applies only while every guard holds; otherwise the module gets its not-commanded value (DO off, AO `0.0`) until they hold again |
 | Interlock vs guard | a guard belongs to one command in one state; an interlock belongs to the module and blocks it whatever commands it |
 | Command flow | a phase commands top-level EMs only; validation refuses a phase naming an inner EM by slash path |

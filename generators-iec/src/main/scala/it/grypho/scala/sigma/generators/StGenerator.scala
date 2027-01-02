@@ -505,6 +505,13 @@ object StGenerator extends Generator:
     val compositeCmd = CompositeCm.commandChannels(em.controlModules)
     // The record of a module, which is a global (F_0093).
     def record(t: Tag) = StDeclarations.global(recs(PlcIdentifiers.ident(t.value)))
+    // What a command of the output `t` writes. SIGMA §1.14 — a composite has no CM instance to write into:
+    // its command channel is the bare I/O variable globals.st declares.
+    def output(t: Tag): Option[(String, CmType)] = cmByTag.get(t).map(_.cmType) match
+      case Some(CmType.DO) => Some(s"${record(t)}.Commands_AutoIn" -> CmType.DO)
+      case Some(CmType.AO) => Some(s"${record(t)}.Val_AutoIn" -> CmType.AO)
+      case Some(_)         => None
+      case None            => compositeCmd.get(t).filter(_.isOutput).map(StDeclarations.global(PlcIdentifiers.ident(t.value)) -> _)
 
     val sb = StringBuilder()
     sb ++= s"FUNCTION_BLOCK $fbName\n"
@@ -533,12 +540,11 @@ object StGenerator extends Generator:
     }
     // SIGMA F_0096 step 5 — a controller's requests are held only in the states that make them.
     AcCommandCode.requestDefaults(em, record).foreach(l => sb ++= s"$l\n")
+    val commanded = em.states.flatMap(_.commands).map(_.target.tag).distinct
     sb ++= "CASE State OF\n"
     em.states.zipWithIndex.foreach { (st, idx) =>
       sb ++= s"    $idx:  (* ${cmt(st.name)} *)\n"
       st.commands.foreach { cmd =>
-        val target  = record(cmd.target.tag)
-        def channel = StDeclarations.global(PlcIdentifiers.ident(cmd.target.tag.value))
         def fixed(v: CommandValue.Fixed) = v match
           case CommandValue.Param(p)    => PlcIdentifiers.ident(p.name)
           case CommandValue.Literal(lv) => GeneratedText.real(lv)
@@ -556,27 +562,23 @@ object StGenerator extends Generator:
             val rec = record(ac)
             CommandGuards.appliedMember(cmByTag, ac, out).fold(CommandGuards.analog(target, fixed(w), permit))(m =>
               CommandGuards.handed(target, s"$rec.${AcRecord.Active}", s"$rec.$m", fixed(w), permit))
-        cmByTag.get(cmd.target.tag) match
-          case Some(cm) if cm.cmType == CmType.DO =>
-            sb ++= s"        ${digital(s"$target.Commands_AutoIn")}\n"
-          case Some(cm) if cm.cmType == CmType.AO =>
-            sb ++= s"        ${analog(s"$target.Val_AutoIn")}\n"
+        output(cmd.target.tag).foreach((target, t) => sb ++= s"        ${if t == CmType.DO then digital(target) else analog(target)}\n")
+        cmByTag.get(cmd.target.tag).foreach {
           // SIGMA F_0010 — an internal module is held reset while the state lasts and the guards hold.
           // SIGMA F_0096 step 5 (DECISION B) — a controller is commanded by the contract's member path.
-          case Some(cm) if cm.cmType == CmType.AC =>
+          case cm if cm.cmType == CmType.AC =>
             val dialect = AcCommandCode.Dialect(record, fixed, s => s"REAL_TO_DINT($s)")
             cm.ac.toVector.flatMap(AcCommandCode.lines(cmd, _, permit, dialect)).foreach(l => sb ++= s"        $l\n")
-          case Some(cm) if cm.cmType.isInternal =>
-            sb ++= s"        ${CommandGuards.digital(s"$target.Commands_Reset", on = true, permit)}\n"
-          case Some(_) => () // AI/DI — read-only, cannot be commanded
-          // SIGMA §1.14 — a composite has no CM instance to write into: its command
-          // channel is the bare I/O variable declared above, so the command is a
-          // direct assignment. Without this the write was dropped silently.
-          case None => compositeCmd.get(cmd.target.tag).foreach {
-            case CmType.DO => sb ++= s"        ${digital(channel)}\n"
-            case CmType.AO => sb ++= s"        ${analog(channel)}\n"
-            case _         => () // a feedback channel is not commandable
-          }
+          case cm if cm.cmType.isInternal =>
+            sb ++= s"        ${CommandGuards.digital(s"${record(cm.tag)}.Commands_Reset", on = true, permit)}\n"
+          case _ => () // an output is written above; AI/DI are read-only, cannot be commanded
+        }
+      }
+      // F_0104 — an output that another state commands and this one does not is off, as in the simulation.
+      // After the state's commands rather than once before the CASE: a guard may read a composite's
+      // channel, and has to find the last scan's value.
+      commanded.diff(st.commands.map(_.target.tag)).flatMap(output).foreach { (target, t) =>
+        sb ++= s"        $target := ${if t == CmType.DO then "FALSE" else "0.0"};  (* not commanded in this state *)\n"
       }
       // SIGMA F_0074 — this state puts its children in theirs, passing its parameters into theirs;
       // a child it does not name keeps its State, as the variable does.
