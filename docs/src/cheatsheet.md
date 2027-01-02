@@ -60,8 +60,8 @@ One tag each; outputs and inputs carry an optional interlock, accumulators name 
 
 | Builder | `cmType` | Arguments and defaults | Limits |
 |---|---|---|---|
-| `ai(tag, desc, interlock = ConditionRef.AlwaysTrue)` | `AI` | interlock optional | read-only input |
-| `dIn(tag, desc, interlock = ConditionRef.AlwaysTrue)` | `DI` | interlock optional | read-only input |
+| `ai(tag, desc, interlock = ConditionRef.AlwaysTrue)` | `AI` | an interlock has no effect: `validate` notes it | read-only input |
+| `dIn(tag, desc, interlock = ConditionRef.AlwaysTrue)` | `DI` | an interlock has no effect: `validate` notes it | read-only input |
 | `aOut(tag, desc, interlock = ConditionRef.AlwaysTrue)` | `AO` | interlock optional | — |
 | `dOut(tag, desc, interlock = ConditionRef.AlwaysTrue)` | `DO` | interlock optional | — |
 | `runHour(tag, desc, trigger)` | `RunHour` | `trigger`: a state of its own EM (`Config_TriggerState`) | no channel, no address |
@@ -130,7 +130,7 @@ An EM state commands its own control modules and its direct children (SIGMA F_00
 |---|---|
 | State that does not command an output | the output gets its not-commanded value (DO off, AO `0.0`), in the simulation and in the generated code: command it in every state that needs it |
 | Guard | the command applies only while every guard holds; otherwise the module gets its not-commanded value (DO off, AO `0.0`) until they hold again |
-| Interlock vs guard | a guard belongs to one command in one state; an interlock belongs to the module and blocks it whatever commands it |
+| Interlock vs guard | a guard belongs to one command in one state; an interlock belongs to an output module and holds it off, or at `0.0`, whatever commands it |
 | Command flow | a phase commands top-level EMs only; validation refuses a phase naming an inner EM by slash path |
 | First state | a generated EM is in the first state declared after a download, before any phase runs: declare the safe one first; `validate` and `generate` print a note when it turns an output on |
 

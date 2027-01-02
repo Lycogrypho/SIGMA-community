@@ -13,8 +13,18 @@ object ModelNotes:
       cell <- cells.toVector
       unit <- cell.units
       note <- unit.phases.phases.flatMap(p => exitsWithoutEffect(p).map(n => s"phase '${p.name}' / $n")) ++ startsOn(unit) ++
-                logScalesFromZero(unit)
+                logScalesFromZero(unit) ++ interlocksWithoutEffect(unit)
     yield s"cell '${cell.name}' / unit '${unit.id}' / $note"
+
+  /** The modules of `unit` that have an interlock and no output for it to block (F_0105): neither the
+    * simulation nor the generated code reads it. */
+  private def interlocksWithoutEffect(unit: ProcessUnit): Vector[String] =
+    for
+      (path, em) <- EquipmentModule.tree(unit.equipmentModules)
+      cm         <- em.controlModules.collect { case p: PrimitiveCM if !p.cmType.isOutput => p }
+      if cm.interlock != ConditionRef.AlwaysTrue
+    yield s"equipment module '$path' / the interlock of '${cm.tag.value}' has no effect, because only an output is blocked by one. " +
+      "Put it on the outputs it has to stop"
 
   /** The modules of `unit` whose logarithmic scale starts at 0 or less, as the default range does
     * (F_0123). The generated module takes no logarithm of it, and gives the low end for every value. */

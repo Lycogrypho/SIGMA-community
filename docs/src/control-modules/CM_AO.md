@@ -51,18 +51,19 @@ response.
 
 ### 2.1 How `Val_Act` is produced
 
-| Influencing variable | Disabled | Simulation | Auto | Manual |
-|---|:---:|:---:|:---:|:---:|
-| `Status_Enabled` | 0 | 1 | 1 | 1 |
-| `Status_SimEnabled` | – | 1 | 0 | 0 |
-| `Status_Auto` | – | – | 1 | 0 |
-| **→ `Val_Eff`** | **0.0** | **`Val_Sim`** | **`Val_AutoIn`** | **`Val_ManIn`** |
-| **→ `Val_Act`** | **0.0** | **`scale(Val_Eff)`** | **`scale(Val_Eff)`** | **`scale(Val_Eff)`** |
+| Influencing variable | Disabled | Interlocked | Simulation | Auto | Manual |
+|---|:---:|:---:|:---:|:---:|:---:|
+| `Status_Enabled` | 0 | 1 | 1 | 1 | 1 |
+| `Val_Interlock` | – | 1 | 0 | 0 | 0 |
+| `Status_SimEnabled` | – | – | 1 | 0 | 0 |
+| `Status_Auto` | – | – | – | 1 | 0 |
+| **→ `Val_Eff`** | **0.0** | **0.0** | **`Val_Sim`** | **`Val_AutoIn`** | **`Val_ManIn`** |
+| **→ `Val_Act`** | **0.0** | **0.0** | **`scale(Val_Eff)`** | **`scale(Val_Eff)`** | **`scale(Val_Eff)`** |
 
 > _`scale()` maps `Val_Eff` from engineering range [`Config_Min`, `Config_Max`] to raw output range
 > [`Config_MinOut`, `Config_MaxOut`]. `Config_LinearScale = TRUE` selects linear interpolation;
 > `FALSE` selects logarithmic, which gives `Config_MinOut` when `Val_Eff` or `Config_Min` is 0 or
-> less. The disabled case forces `Val_Act = 0.0` directly, bypassing scaling._
+> less. Disabled or interlocked, `Val_Act` is `0.0` directly, bypassing scaling._
 
 ### 2.2 Range alarm
 
@@ -70,13 +71,14 @@ response.
 |---|:---:|:---:|:---:|:---:|:---:|
 | `Status_Enabled` | 1 | 1 | 1 | 1 | 0 |
 | `Config_AlmOn` | – | 1 | – | – | – |
-| `Fault_AlmRangeCond` (`Val_Eff` outside `[Min, Max]`) | 0 | 1 (rising) | 0 | 0 | – |
+| `Fault_AlmRangeCond` (the value asked for outside `[Min, Max]`) | 0 | 1 (rising) | 0 | 0 | – |
 | `Config_RangeInterlock` | – | – | 1 | 0 | – |
 | **→ Event** | no alarm | **alarm latches** | **stays active** | **alarm clears** | **bypassed** |
 
 > _`Commands_AlmAck` (rising edge) clears `Fault_AlmNotAckd` at any point in Active state — never
 > resets the alarm. `Commands_AlmClr` (rising edge) additionally clears `Fault_AlmNotClr` and
-> `Fault_AlmRangeLatched` only while the range condition is absent._
+> `Fault_AlmRangeLatched` only while the range condition is absent. An interlock does not change the
+> alarm, which is of the value asked for, before the interlock forces it to 0._
 
 ### 2.3 Diagnostic alarm
 
@@ -104,7 +106,8 @@ When disabled the output is forced `0.0` and both alarms are bypassed.
 - **Displayed status & alarms:** `Status_Enabled`, `Status_Auto`, `Status_SimEnabled`, `Val_Eff`,
   `Val_Act`, `Fault_Alm`, `Fault_AlmDiag`, `Fault_AlmRange`, `Fault_AlmNotAckd`,
   `Fault_AlmNotClr`, `Fault_AlmDiagLatched`, `Fault_AlmRangeLatched`.
-- **Coming from phase logic / parameters (not the faceplate):** `Val_AutoIn` (automatic setpoint).
+- **Coming from phase logic / parameters (not the faceplate):** `Val_AutoIn` (automatic setpoint) and
+  `Val_Interlock` (evaluated from the module's interlock condition, see §16).
 
 ---
 
@@ -156,6 +159,7 @@ When disabled the output is forced `0.0` and both alarms are bypassed.
 | `Val_AutoIn` | `REAL` | phase logic | `0.0` | automatic setpoint in engineering units |
 | `Val_ManIn` | `REAL` | HMI | `0.0` | manual setpoint in engineering units |
 | `Val_Sim` | `REAL` | HMI | `0.0` | simulation setpoint in engineering units |
+| `Val_Interlock` | `BOOL` | generated interlock eval | `FALSE` | **safety interlock — forces the output to `0.0` when `TRUE`** (see §16) |
 | `Val_Eff` | `REAL` | FB | `0.0` | effective setpoint before scaling |
 | `Val_Act` | `REAL` | FB → `map_io` | `0.0` | actual physical output (scaled, raw output units) |
 
@@ -164,7 +168,7 @@ When disabled the output is forced `0.0` and both alarms are bypassed.
 | Field | Type | Written by | Default | Description |
 |---|---|---|---|---|
 | `Fault_AlmDiagCond` | `BOOL` | map_io | `FALSE` | external diagnostic condition (from hardware) |
-| `Fault_AlmRangeCond` | `BOOL` | FB | `FALSE` | `Val_Eff` outside `[Config_Min, Config_Max]` (computed) |
+| `Fault_AlmRangeCond` | `BOOL` | FB | `FALSE` | the value asked for outside `[Config_Min, Config_Max]` (computed) |
 | `Fault_AlmDiag` | `BOOL` | FB | `FALSE` | diagnostic alarm active |
 | `Fault_AlmRange` | `BOOL` | FB | `FALSE` | range alarm active |
 | `Fault_Alm` | `BOOL` | FB | `FALSE` | overall fault |
@@ -237,7 +241,7 @@ END_VAR
 1. detect command edges
 2. process enable/disable, auto/manual mode, and simulation commands
 3. compute the effective value (`Val_Eff`) and the range alarm condition
-4. apply scaling to produce `Val_Act`
+4. force `0.0` when disabled or interlocked; else apply scaling to produce `Val_Act`
 5. evaluate the range alarm state machine
 6. evaluate the diagnostic alarm state machine
 7. apply acknowledge / clear
@@ -305,11 +309,12 @@ END_IF;
 rec.Fault_AlmRangeCond := (rec.Val_Eff < rec.Config_Min) OR (rec.Val_Eff > rec.Config_Max);
 ```
 
-### 9.3 Scaling
+### 9.3 Interlock and scaling
 
 ```iecst
-IF NOT rec.Status_Enabled THEN
-    rec.Val_Act := 0.0;
+IF (NOT rec.Status_Enabled) OR rec.Val_Interlock THEN
+    rec.Val_Eff := 0.0;
+    rec.Val_Act := 0.0; (* forced safe — bypasses the scaling *)
 ELSIF rec.Config_LinearScale THEN
     rec.Val_Act := rec.Config_MinOut +
                    ((rec.Val_Eff - rec.Config_Min) *
@@ -476,8 +481,10 @@ None — the AO has no timer (no alarm delay).
 - `Status_Auto = TRUE` → `Val_Act` follows `Val_AutoIn`; `FALSE` → follows `Val_ManIn`.
 - `Config_LinearScale = TRUE` selects linear scaling; `FALSE` selects logarithmic, which
   takes no logarithm of 0 or less: `Val_Act` is then `Config_MinOut`.
+- `Val_Interlock = TRUE` forces `Val_Eff` and `Val_Act` to `0.0`, in simulation, auto and manual. The
+  generated code sets it before the call, TRUE while the module's interlock condition does not hold.
 - `Fault_AlmRangeCond` is a live computed condition (`Val_Eff < Config_Min OR Val_Eff > Config_Max`),
-  evaluated each scan before the alarm state machines.
+  evaluated each scan before the interlock and the alarm state machines.
 - Range and diagnostic alarms are the only alarm classes; both latch immediately (no delay timer).
 - `Commands_AlmAck` clears only the not-acknowledged flag; `Commands_AlmClr` clears each latch
   independently when the respective underlying condition is absent.

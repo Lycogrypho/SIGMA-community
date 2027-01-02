@@ -1268,7 +1268,7 @@ object StGenerator extends Generator:
       case Some(_) => sb ++= s"    FB_CM : FB_$typ;\n    i : INT;\n"
     sb ++= "END_VAR\n"
     sb ++= "\n"
-    if t == CmType.DO then
+    if t.isOutput then
       sb ++= "(* §6 Interlock evaluation — set Val_Interlock before each FB call *)\n"
       insts.foreach { (unit, cm) =>
         sb ++= s"${recs(id(cm))}.Val_Interlock := ${compileInterlock(cm.interlock, scopeOf(unit, reads))};\n"
@@ -1314,9 +1314,9 @@ object StGenerator extends Generator:
                                                           if t == CmType.AC then ac else Map.empty))
     ) ++ Option.when(!t.isInternal)(GeneratedFile(s"$dir/cm_${name}_iolist.md", cmIoList(t, cell.name, insts, ioMap)))
 
-  /** Type `t`'s I/O list: each module's channel address, and a DO's permit condition. */
+  /** Type `t`'s I/O list: each module's channel address, and an output's permit condition. */
   private def cmIoList(t: CmType, cellName: String, insts: Vector[(ProcessUnit, PrimitiveCM)], ioMap: Option[IoMap]): String =
-    val permits = t == CmType.DO
+    val permits = t.isOutput
     val sb = StringBuilder()
     sb ++= s"# I/O List — ${if t.analog then "Analog" else "Digital"} ${if t.isInput then "Inputs" else "Outputs"} (CM_$t)\n\n"
     sb ++= s"Cell: $cellName\n\n"

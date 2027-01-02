@@ -55,6 +55,7 @@ STRUCT
     Val_AutoIn           : REAL    := 0.0;  (* written by phase logic / parameters *)
     Val_ManIn            : REAL    := 0.0;
     Val_Sim              : REAL    := 0.0;
+    Val_Interlock        : BOOL    := FALSE; (* set by generated interlock eval before FB call *)
     Val_Eff              : REAL    := 0.0;
     Val_Act              : REAL    := 0.0;  (* written to %Q by map_io after FB call *)
 
@@ -130,12 +131,13 @@ ELSE
     rec.Val_Eff := rec.Val_ManIn;
 END_IF;
 
-(* §9.2 Range alarm condition *)
+(* §9.2 Range alarm condition — on the value asked for, before the interlock *)
 rec.Fault_AlmRangeCond := (rec.Val_Eff < rec.Config_Min) OR (rec.Val_Eff > rec.Config_Max);
 
-(* §9.3 Scaling *)
-IF NOT rec.Status_Enabled THEN
-    rec.Val_Act := 0.0;
+(* §9.3 Interlock and scaling *)
+IF (NOT rec.Status_Enabled) OR rec.Val_Interlock THEN
+    rec.Val_Eff := 0.0;
+    rec.Val_Act := 0.0; (* forced safe — bypasses the scaling *)
 ELSIF rec.Config_LinearScale THEN
     rec.Val_Act := rec.Config_MinOut +
                    ((rec.Val_Eff - rec.Config_Min) *

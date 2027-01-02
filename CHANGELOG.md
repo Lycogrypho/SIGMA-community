@@ -113,6 +113,11 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   every state that does not command it, as the simulation has always shown. **Generate the whole
   controller again**, and check any sequence that relied on an output staying on from one state to
   the next: command it in both.
+- **An interlock on an analog output reaches the PLC.** The model accepted it and the simulation
+  applied it, but the Structured Text left it out without a word, so the output went on. 1.0.0 has
+  this fault. The generated block now holds the output at 0 while the interlock blocks it, and the
+  I/O list names its condition. **If any of your analog outputs has an interlock, generate the
+  controller again.** An interlock on an input does nothing, and a note now says so.
 
 ## 1.0.0
 

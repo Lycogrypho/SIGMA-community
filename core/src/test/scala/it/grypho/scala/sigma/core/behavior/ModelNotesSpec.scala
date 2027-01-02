@@ -50,6 +50,25 @@ class ModelNotesSpec extends AnyFunSpec with Matchers:
       scaled(CmType.AO) shouldBe empty
       scaled(CmType.DO) shouldBe empty
 
+  /** F_0105 — an interlock blocks an output, and nothing reads the one of another module. */
+  describe("an interlock"):
+
+    def interlocked(t: CmType, ref: ConditionRef): Vector[String] =
+      val em = EquipmentModule("EM-01", "Tank", controlModules = Vector(PrimitiveCM(t, Tag("X-01"), "x", ref)))
+      ModelNotes.of(Vector(ProcessCell("C", "c", Vector(ProcessUnit("U1", "u",
+        ConditionCatalog(Map("high" -> Condition.Status(Tag("LS-01")))), Vector(em), Phases(PhaseModelKind.StateMachine, Vector.empty))))))
+
+    it("is noted on an input, with its place"):
+      interlocked(CmType.AI, ConditionRef("high")) shouldBe Vector(
+        "cell 'C' / unit 'U1' / equipment module 'EM-01' / the interlock of 'X-01' has no effect, because only an output is " +
+          "blocked by one. Put it on the outputs it has to stop")
+      interlocked(CmType.DI, ConditionRef.AlwaysFalse) should have size 1
+
+    it("is not noted on an output, nor where there is none"):
+      interlocked(CmType.AO, ConditionRef("high")) shouldBe empty
+      interlocked(CmType.DO, ConditionRef("high")) shouldBe empty
+      interlocked(CmType.AI, ConditionRef.AlwaysTrue) shouldBe empty
+
   /** D_0100 — a generated equipment module is in its first declared state after a download. */
   describe("the state an equipment module starts in"):
     import dsl.*

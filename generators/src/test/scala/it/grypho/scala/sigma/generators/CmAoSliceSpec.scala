@@ -106,9 +106,10 @@ class CmAoSliceSpec extends AnyFunSpec with Matchers:
       content should include ("PMP_01_01_01_Q := PMP_01_01_01.Val_Act;")
       content should include ("PMP_01_01_02_Q := PMP_01_01_02.Val_Act;")
 
-    it("does not emit Val_Interlock evaluation — CM_AO spec has no Val_Interlock field"):
+    it("evaluates the interlock of each output, FALSE where it has none (F_0105)"):
       val content = fileAt(aoProject, "cm_ao.st")
-      content should not include "Val_Interlock"
+      content should include ("PMP_01_01_01.Val_Interlock := FALSE;")
+      content should include ("PMP_01_01_02.Val_Interlock := FALSE;")
 
   // ── CM_AO template content ────────────────────────────────────────────────
 
@@ -117,7 +118,7 @@ class CmAoSliceSpec extends AnyFunSpec with Matchers:
     it("CM_AO.st declares TYPE CM_AO with all mandatory fields"):
       val lib = fileAt(aoProject, "cm_ao_library.st")
       Seq(
-        "Val_AutoIn", "Val_ManIn", "Val_Sim", "Val_Eff", "Val_Act",
+        "Val_AutoIn", "Val_ManIn", "Val_Sim", "Val_Interlock", "Val_Eff", "Val_Act",
         "Config_Min", "Config_Max", "Config_MinOut", "Config_MaxOut",
         "Config_LinearScale", "Config_AlmOn", "Config_DiagInterlock", "Config_RangeInterlock",
         "Status_Enabled", "Status_Auto", "Status_SimEnabled",
