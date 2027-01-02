@@ -33,7 +33,7 @@ enum CmTextRef:
   * PLC — so it is no UDT member. `required` fields must be set for the module to validate.
   *
   * @param wires the record member the generator feeds from what the field names, before each
-  *              FB call: an EM state's `State = <index>`, a module's `Val_Eff` — the one rule
+  *              FB call: an EM state's `State = <index>`, a module's value — the one rule
   *              of an internal module's input, which every backend spells (SIGMA DesignNotes §5.63)
   */
 final case class CmTextField(name: String, refers: CmTextRef, wires: String, required: Boolean = true)

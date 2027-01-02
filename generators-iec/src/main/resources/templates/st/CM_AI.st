@@ -151,6 +151,8 @@ ELSIF rec.Config_LinearScale THEN
                    ((rec.Val_Eff - rec.Config_MinRaw) *
                     (rec.Config_MaxAct - rec.Config_MinAct)) /
                    (rec.Config_MaxRaw - rec.Config_MinRaw);
+ELSIF (rec.Val_Eff <= 0.0) OR (rec.Config_MinRaw <= 0.0) THEN  (* no logarithm: the low end *)
+    rec.Val_Act := rec.Config_MinAct;
 ELSE
     rec.Val_Act := rec.Config_MinAct +
                    ((LN(rec.Val_Eff) - LN(rec.Config_MinRaw)) /

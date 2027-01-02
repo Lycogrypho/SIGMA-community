@@ -61,8 +61,8 @@ response.
 
 > _`scale()` maps `Val_Eff` from engineering range [`Config_Min`, `Config_Max`] to raw output range
 > [`Config_MinOut`, `Config_MaxOut`]. `Config_LinearScale = TRUE` selects linear interpolation;
-> `FALSE` selects logarithmic (all values in `LN()` must be strictly positive). The disabled case
-> forces `Val_Act = 0.0` directly, bypassing scaling._
+> `FALSE` selects logarithmic, which gives `Config_MinOut` when `Val_Eff` or `Config_Min` is 0 or
+> less. The disabled case forces `Val_Act = 0.0` directly, bypassing scaling._
 
 ### 2.2 Range alarm
 
@@ -315,6 +315,8 @@ ELSIF rec.Config_LinearScale THEN
                    ((rec.Val_Eff - rec.Config_Min) *
                     (rec.Config_MaxOut - rec.Config_MinOut)) /
                    (rec.Config_Max - rec.Config_Min);
+ELSIF (rec.Val_Eff <= 0.0) OR (rec.Config_Min <= 0.0) THEN  (* no logarithm: the low end *)
+    rec.Val_Act := rec.Config_MinOut;
 ELSE
     rec.Val_Act := rec.Config_MinOut +
                    ((LN(rec.Val_Eff) - LN(rec.Config_Min)) /
@@ -472,8 +474,8 @@ None — the AO has no timer (no alarm delay).
 
 - `Commands_EnableAutoCmd` / `Commands_EnableManCmd` (edge-triggered) select auto / manual mode.
 - `Status_Auto = TRUE` → `Val_Act` follows `Val_AutoIn`; `FALSE` → follows `Val_ManIn`.
-- `Config_LinearScale = TRUE` selects linear scaling; `FALSE` selects logarithmic (requires all
-  values in `LN()` to be strictly positive).
+- `Config_LinearScale = TRUE` selects linear scaling; `FALSE` selects logarithmic, which
+  takes no logarithm of 0 or less: `Val_Act` is then `Config_MinOut`.
 - `Fault_AlmRangeCond` is a live computed condition (`Val_Eff < Config_Min OR Val_Eff > Config_Max`),
   evaluated each scan before the alarm state machines.
 - Range and diagnostic alarms are the only alarm classes; both latch immediately (no delay timer).
@@ -514,8 +516,8 @@ None — the AO has no timer (no alarm delay).
   - Normalized `Config_InputChannelAddr` → `Config_ChannelAddr`.
 - "Safe output" is `Val_Act = 0.0`. Projects with a live-zero loop (e.g. 4–20 mA where 0 mA
   signals a wire break) should add a `Config_SafeOut` field in a future revision.
-- For logarithmic scaling, `Val_Eff`, `Config_Min`, and `Config_Max` passed to `LN()` must all be
-  strictly positive; the commissioning procedure or a guard condition must enforce this.
+- For logarithmic scaling, set `Config_Min` and `Config_Max` above 0. With the default `Config_Min`
+  of 0 the output stays at `Config_MinOut`, and `sigma validate` and `sigma generate` print a note.
 - `Fault_AlmNotClr` is shared across both alarm classes. If per-class independent clearing is
   needed, split into `Fault_AlmDiagNotClr` and `Fault_AlmRangeNotClr` in a future revision.
 - CM_DO currently lacks explicit `Commands_EnableSimCmd` / `Commands_DisableSimCmd` in its Commands

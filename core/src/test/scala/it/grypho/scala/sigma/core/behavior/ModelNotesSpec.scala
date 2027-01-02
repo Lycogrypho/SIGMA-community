@@ -30,6 +30,26 @@ class ModelNotesSpec extends AnyFunSpec with Matchers:
       notes("completing", TransitionTarget.ToSubStatus("b")) shouldBe empty
       notes("completing", TransitionTarget.ToPhase("drain"), ConditionRef.AlwaysFalse) shouldBe empty
 
+  /** F_0123 — 0 has no logarithm, so the generated module stays at the low end of its range. */
+  describe("a logarithmic scale"):
+
+    def scaled(t: CmType, config: (String, Double)*): Vector[String] =
+      val inner = EquipmentModule("PUMP", "Pump", controlModules = Vector(PrimitiveCM(t, Tag("X-01"), "x", configParams = config.toMap)))
+      ModelNotes.of(Vector(ProcessCell("C", "c", Vector(ProcessUnit("U1", "u", ConditionCatalog(Map.empty),
+        Vector(EquipmentModule("SKID", "Skid", equipmentModules = Vector(inner))), Phases(PhaseModelKind.StateMachine, Vector.empty))))))
+
+    it("is noted when its range starts at 0 or less, as the default does, with its place"):
+      scaled(CmType.AO, "Config_LinearScale" -> 0.0) shouldBe Vector(
+        "cell 'C' / unit 'U1' / equipment module 'SKID/PUMP' / 'X-01' has a logarithmic scale that starts at 0.0, which has no " +
+          "logarithm, so it stays at the low end of its range. Give it a Config_Min above 0")
+      scaled(CmType.AI, "Config_LinearScale" -> 0.0, "Config_MinRaw" -> -5.0).head should (include("starts at -5.0") and include("Config_MinRaw"))
+
+    it("is not noted above 0, nor is a linear one"):
+      scaled(CmType.AO, "Config_LinearScale" -> 0.0, "Config_Min" -> 1.0) shouldBe empty
+      scaled(CmType.AI, "Config_LinearScale" -> 0.0, "Config_MinRaw" -> 4.0) shouldBe empty
+      scaled(CmType.AO) shouldBe empty
+      scaled(CmType.DO) shouldBe empty
+
   /** D_0100 — a generated equipment module is in its first declared state after a download. */
   describe("the state an equipment module starts in"):
     import dsl.*

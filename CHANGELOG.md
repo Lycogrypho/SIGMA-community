@@ -103,6 +103,10 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   the simulation did not show it. An input whose two ranges are equal, the default, is not affected.
   If you wrote thresholds in raw units to work around it, write them in engineering units; then
   **generate the whole controller again.**
+- **A logarithmic scale no longer takes the logarithm of 0**, on which some controllers stop. An
+  output that nothing commands is at 0, so it happened at every start. A value of 0 or less, or a
+  range that starts there, now gives the low end of the scale. `sigma validate` and `sigma generate`
+  print a note for such a range, which is the default one: give it a minimum above 0.
 
 ## 1.0.0
 

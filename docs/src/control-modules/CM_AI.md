@@ -54,8 +54,8 @@ the module is a pure input.
 
 > _`scale()` maps `Val_Eff` from raw range [`Config_MinRaw`, `Config_MaxRaw`] to engineering range
 > [`Config_MinAct`, `Config_MaxAct`]. `Config_LinearScale = TRUE` selects linear interpolation;
-> `FALSE` selects logarithmic (all values in `LN()` must be strictly positive). Disabled forces
-> `Val_Act = 0.0` directly, bypassing scaling._
+> `FALSE` selects logarithmic, which gives `Config_MinAct` when `Val_Eff` or `Config_MinRaw` is 0 or
+> less. Disabled forces `Val_Act = 0.0` directly, bypassing scaling._
 
 ### 2.2 Threshold alarms (LL / L / H / HH)
 
@@ -307,6 +307,8 @@ ELSIF rec.Config_LinearScale THEN
                    ((rec.Val_Eff - rec.Config_MinRaw) *
                     (rec.Config_MaxAct - rec.Config_MinAct)) /
                    (rec.Config_MaxRaw - rec.Config_MinRaw);
+ELSIF (rec.Val_Eff <= 0.0) OR (rec.Config_MinRaw <= 0.0) THEN  (* no logarithm: the low end *)
+    rec.Val_Act := rec.Config_MinAct;
 ELSE
     rec.Val_Act := rec.Config_MinAct +
                    ((LN(rec.Val_Eff) - LN(rec.Config_MinRaw)) /
@@ -464,8 +466,8 @@ rec.Fault_Alm   := FALSE;
 - `Status_Enabled = FALSE` forces `Val_Act = 0.0`, resets all alarm states to `Al_Inactive`, and
   bypasses all alarm outputs.
 - `Status_SimEnabled = TRUE` substitutes `Val_Sim` for `Val_Raw` before scaling.
-- `Config_LinearScale = TRUE` selects linear scaling; `FALSE` selects logarithmic (requires all
-  values in `LN()` to be strictly positive).
+- `Config_LinearScale = TRUE` selects linear scaling; `FALSE` selects logarithmic, which
+  takes no logarithm of 0 or less: `Val_Act` is then `Config_MinAct`.
 - Threshold conditions are evaluated on `Val_Act` (post-scaling), not on `Val_Raw`.
 - Deadband is applied **only to the clear condition**, not to the initial trigger threshold.
   - Low-limit alarms (LL, L): clear when `Val_Act > threshold + deadband`.
@@ -514,8 +516,9 @@ rec.Fault_Alm   := FALSE;
     are now fully specified in §4.5 and §10.
 - **Threshold ordering:** the generator or commissioning procedure should verify `Config_LL ≤
   Config_L ≤ Config_H ≤ Config_HH`. Overlapping thresholds are not guarded by the FB.
-- For logarithmic scaling, `Val_Eff`, `Config_MinRaw`, and `Config_MaxRaw` must all be strictly
-  positive; the commissioning procedure must enforce this.
+- For logarithmic scaling, set `Config_MinRaw` and `Config_MaxRaw` above 0. With the default
+  `Config_MinRaw` of 0 the value stays at `Config_MinAct`, and `sigma validate` and `sigma generate`
+  print a note.
 - `Fault_AlmNotAckd` is shared across all four alarm classes. A single `Commands_AlmAck` pulse
   acknowledges all simultaneously active alarms. If per-class independent acknowledgement is
   needed, replace with `Fault_AlmLLNotAckd` etc. in a future revision.

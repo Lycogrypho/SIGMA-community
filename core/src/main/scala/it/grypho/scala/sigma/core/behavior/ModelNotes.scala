@@ -12,8 +12,21 @@ object ModelNotes:
     for
       cell <- cells.toVector
       unit <- cell.units
-      note <- unit.phases.phases.flatMap(p => exitsWithoutEffect(p).map(n => s"phase '${p.name}' / $n")) ++ startsOn(unit)
+      note <- unit.phases.phases.flatMap(p => exitsWithoutEffect(p).map(n => s"phase '${p.name}' / $n")) ++ startsOn(unit) ++
+                logScalesFromZero(unit)
     yield s"cell '${cell.name}' / unit '${unit.id}' / $note"
+
+  /** The modules of `unit` whose logarithmic scale starts at 0 or less, as the default range does
+    * (F_0123). The generated module takes no logarithm of it, and gives the low end for every value. */
+  private def logScalesFromZero(unit: ProcessUnit): Vector[String] =
+    for
+      (path, em) <- EquipmentModule.tree(unit.equipmentModules)
+      cm         <- em.controlModules.collect { case p: PrimitiveCM => p }
+      field      <- Map(CmType.AO -> "Config_Min", CmType.AI -> "Config_MinRaw").get(cm.cmType).toVector
+      config      = CmFieldRegistry.resolve(cm.cmType, cm.configParams)
+      if config("Config_LinearScale") == 0.0 && config(field) <= 0.0
+    yield s"equipment module '$path' / '${cm.tag.value}' has a logarithmic scale that starts at ${config(field)}, which has no " +
+      s"logarithm, so it stays at the low end of its range. Give it a $field above 0"
 
   /** The equipment modules of `unit` that turn an output on before any phase runs (D_0100). After a
     * download a generated module is in its first declared state, and an inner one in the state that
