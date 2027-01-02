@@ -263,11 +263,14 @@ private[generators] final case class StInterfaces(controller: String, all: Vecto
       sb ++= s"(* SIGMA:TODO nothing tells ${GeneratedText.comment(controller)} whether ${GeneratedText.comment((if l.src.name == controller then l.dst else l.src).name)} " +
         "is alive: it serves, and the interface names no heartbeat point. *)\nCommLost := FALSE;\n"
     else
+      // F_0107 — every count stops at its limit: an INT that went on turned negative after 32 767 s, and
+      // the alarm went away with the link still lost.
       sb ++= "IF Tick_1s THEN\n"
-      if ok.isDefined then sb ++= "    IF Ok THEN StaleSeconds := 0; ELSE StaleSeconds := StaleSeconds + 1; END_IF\n    Ok := FALSE;\n"
+      if ok.isDefined then
+        sb ++= s"    IF Ok THEN StaleSeconds := 0; ELSIF StaleSeconds < $t THEN StaleSeconds := StaleSeconds + 1; END_IF\n    Ok := FALSE;\n"
       hb.foreach { m =>
         val v = s"${l.block}.${m.ident}"
-        sb ++= s"    IF $v = LastHb THEN HbStale := HbStale + 1; ELSE HbStale := 0; LastHb := $v; END_IF\n"
+        sb ++= s"    IF $v <> LastHb THEN HbStale := 0; LastHb := $v; ELSIF HbStale < $t THEN HbStale := HbStale + 1; END_IF\n"
       }
       sb ++= "END_IF\n"
       val lost = ok.map(_ => s"StaleSeconds >= $t").toList ++ hb.map(_ => s"HbStale >= $t")
@@ -313,10 +316,12 @@ private[generators] final case class StInterfaces(controller: String, all: Vecto
     transport(sb, l)
     if l.iface.protocol == Protocol.ModbusTcp then unpack(sb, l)
     if l.header then
+      val limit = 2 * l.iface.heartbeatS
       sb ++= "IF Tick_1s THEN\n"
-      sb ++= s"    IF ${l.block}.Heartbeat = LastHeartbeat THEN\n        StaleSeconds := StaleSeconds + 1;\n"
-      sb ++= s"    ELSE\n        StaleSeconds := 0;\n        LastHeartbeat := ${l.block}.Heartbeat;\n    END_IF\nEND_IF\n"
-      sb ++= s"CommLost := StaleSeconds >= ${2 * l.iface.heartbeatS};\n"
+      sb ++= s"    IF ${l.block}.Heartbeat <> LastHeartbeat THEN\n        StaleSeconds := 0;\n        LastHeartbeat := ${l.block}.Heartbeat;\n"
+      // F_0107 — up to the limit only, as in `deviceWatch`.
+      sb ++= s"    ELSIF StaleSeconds < $limit THEN StaleSeconds := StaleSeconds + 1;\n    END_IF\nEND_IF\n"
+      sb ++= s"CommLost := StaleSeconds >= $limit;\n"
       sb ++= s"VersionMismatch := ${l.block}.Version <> ${l.version};\n"
     else deviceWatch(sb, l)
     sb ++= "(* Copied only while the link lives, and only what changed: a local write survives. *)\n"

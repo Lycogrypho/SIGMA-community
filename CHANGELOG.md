@@ -93,6 +93,10 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   state first. `sigma validate`, `sigma generate` and the web interface's generate print a note for
   a module that would start with an output on. It is a note, not an error. Changing the order of the
   states changes their numbers in the generated code, so generate and download the whole controller.
+- **A lost link stays reported as lost.** In Structured Text, the `CommLost` of an interface or a
+  device went back to normal after about nine hours without an answer, and stayed so for nine more,
+  with the link still down; an interlock on it then permitted on old values. 1.0.0 has this fault.
+  Generate again any controller that has interfaces.
 
 ## 1.0.0
 
