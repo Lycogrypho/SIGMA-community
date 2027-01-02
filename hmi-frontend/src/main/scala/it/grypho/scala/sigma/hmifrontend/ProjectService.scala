@@ -37,8 +37,20 @@ object ProjectService:
         catch case _ => Left(MutationError(s"HTTP ${resp.status}"))
     }
 
+  /** How many times the hierarchy was asked for, and the answer to the latest question answered. */
+  private var asked  = 0
+  private var newest = Option.empty[(Int, HierarchyResponse)]
+
+  /** The project's tree. An answer that arrives after the answer to a later question is replaced by
+    * that one (F_0035): shown in order of arrival, a slow one hid the edit made meanwhile. */
   def getHierarchy()(using ExecutionContext): Future[Either[MutationError, HierarchyResponse]] =
-    req("GET", "/api/project/hierarchy").flatMap(bodyOrError(_, read[HierarchyResponse](_)))
+    asked += 1
+    val n = asked
+    req("GET", "/api/project/hierarchy").flatMap(bodyOrError(_, read[HierarchyResponse](_))).map(_.map { h =>
+      newest match
+        case Some((m, later)) if m > n => later
+        case _                         => newest = Some(n -> h); h
+    })
 
   private def mutate(method: String, path: String, body: Option[String])(using ExecutionContext): Future[Either[MutationError, HierarchyResponse]] =
     req(method, path, body).flatMap { resp =>

@@ -19,6 +19,20 @@ class SimOpcBindSpec extends AnyFunSpec with Matchers:
       val c = SimController.configFor("opc.tcp://127.0.0.1:4841/plant", "0.0.0.0")
       (c.host, c.port, c.serverName) shouldBe ("0.0.0.0", 4841, "plant")
 
+    it("takes the port after an IPv6 address, whose own colons are not the port's (F_0035)"):
+      SimController.configFor("opc.tcp://[::1]:4841/plant", "::1").port shouldBe 4841
+      SimController.configFor("opc.tcp://[::1]/plant", "::1").port shouldBe 4840
+
+  // F_0035: the run stayed "running" on a server that was gone, and only a restart of the HMI cleared it.
+  describe("SimController.ended, when the server does not close"):
+
+    it("ends the run all the same, and says what failed"):
+      var ended  = false
+      val result = SimController.ended(() => throw new java.util.concurrent.TimeoutException("no answer"), () => ended = true)
+      result.left.getOrElse("") should include("no answer")
+      ended shouldBe true
+      SimController.ended(() => (), () => ()) shouldBe Right(())
+
   describe("the HMI's simulation"):
 
     it("listens on loopback by default"):

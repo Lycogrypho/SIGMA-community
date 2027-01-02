@@ -62,14 +62,28 @@ final class CellRun private (
   private def owner(tag: Tag): Option[RuntimeValueSource] =
     units.collectFirst { case (_, vs) if tag.value.startsWith(vs.scope) => vs }.orElse(outputOwner.get(tag.value))
 
-  def read(tag: Tag): Option[SignalValue] =
+  /** `body` between two ticks, with no write meanwhile (F_0035): what it reads of several units is of one
+    * moment of the run. Keep it short, since the clock waits for it. */
+  private[sigma] def atBoundary[A](body: => A): A = lock.synchronized(body)
+
+  /** The value as a tick left it, never as one in progress has it so far (F_0035). */
+  def read(tag: Tag): Option[SignalValue] = atBoundary {
     owner(tag).orElse(units.headOption.map(_._2)).flatMap(_.read(tag))
+  }
 
   def write(tag: Tag, value: SignalValue): Unit =
     notifier.holding(lock.synchronized {
       owner(tag) match
         case Some(vs) => vs.write(tag, value)
         case None     => units.foreach((_, vs) => vs.write(tag, value))
+    })
+
+  /** Write `value` and answer the tick that first reads it, the next one. Taken with the write: a
+    * tick that started between the two would have been the one before (F_0035). */
+  private[sigma] def inject(tag: Tag, value: SignalValue): Int =
+    notifier.holding(atBoundary {
+      write(tag, value)
+      tickCount + 1
     })
 
   /** A field signal is subscribed on the first unit only: every unit receives the same
@@ -117,7 +131,7 @@ final class CellRun private (
   def startTicking(periodMs: Long = 1000L): Unit = lock.synchronized {
     if _ticker.isEmpty then
       val exec = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r =>
-        val t = new Thread(r, s"sigma-sim-tick-$cell")
+        val t = new TickThread(r)
         t.setDaemon(true)   // never keeps the JVM alive
         t
       }
@@ -130,13 +144,21 @@ final class CellRun private (
       _ticker = Some(exec)
   }
 
+  /** The ticker's thread, which [[stopTicking]] must not wait for when it is the caller. */
+  private final class TickThread(r: Runnable) extends Thread(r, s"sigma-sim-tick-$cell"):
+    val cellRun: CellRun = CellRun.this
+
   /** Stop the ticker, waiting for a tick in flight: it steps the units one after another,
-    * and stopping between two would leave them a tick apart. */
+    * and stopping between two would leave them a tick apart. A listener called from a tick does not
+    * wait (F_0035): every unit has stepped by then, and the tick waited for would be its own. */
   def stopTicking(): Unit =
     val exec = lock.synchronized { val e = _ticker; _ticker = None; e }
+    val fromTick = Thread.currentThread match
+      case t: TickThread => t.cellRun eq this
+      case _             => false
     exec.foreach { e =>
       e.shutdown()
-      if !e.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS) then e.shutdownNow()
+      if !fromTick && !e.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS) then e.shutdownNow()
     }
 
   def isTicking: Boolean = lock.synchronized(_ticker.isDefined)
@@ -152,7 +174,7 @@ final class CellRun private (
     if changed then System.err.println(s"[sigma-sim] a tick of cell $cell failed: $msg")
 
   /** Ticks run so far — the same for every unit, since one clock steps them all. */
-  def tickCount: Int = units.headOption.fold(0)(_._2.tickCount)
+  def tickCount: Int = atBoundary(units.headOption.fold(0)(_._2.tickCount))
 
 object CellRun:
 

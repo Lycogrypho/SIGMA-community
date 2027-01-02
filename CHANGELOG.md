@@ -59,6 +59,15 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   hold each other. `sigma smoke-check` had the same two faults.
 - Connecting an `OpcClient` from several threads at once leaves one session, where the others stayed
   open on the server. `disconnect` waits 10 seconds at most.
+- **What the simulation reports of several units is of one tick.** A read, a status or a recording made
+  during a tick could show some units after it and the others before it, and an injection made then
+  could be recorded one tick early.
+- A condition too deep to evaluate is reported as a failure of the run, where it read as false.
+- Stopping the simulation always ends the run, also when its OPC UA server does not close; and a
+  listener that stops the run from a tick no longer waits two seconds.
+- The simulation takes its port from an endpoint with an IPv6 address, `opc.tcp://[::1]:4841/sigma`.
+- In the web interface, the marks of forced values end with the run, and a slow answer no longer
+  hides the latest edit of the project.
 - A simulation run that was reloaded after an edit can no longer be recorded as a scenario. The
   recording mixed the ticks from before and after the reload, so it did not replay the run.
 - `RuntimeValueSource.stopTicking` stops the clock at once: a tick that had just started could still

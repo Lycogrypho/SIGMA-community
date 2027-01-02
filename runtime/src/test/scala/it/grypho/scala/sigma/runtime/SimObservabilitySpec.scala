@@ -127,3 +127,14 @@ class SimObservabilitySpec extends AnyFunSpec with Matchers:
         conditions = ConditionCatalog(Map("bad" -> Condition.TimerOver("no-such-timer", Threshold.Literal(1.0)))))
       noException should be thrownBy bad.conditionTruths
       bad.conditionTruths("bad") shouldBe false
+      bad.scanFailures shouldBe (0, None)   // a condition of another phase's parameter is no failure
+
+    // F_0035: a condition too deep to evaluate read as false, and nothing said so.
+    it("reports a condition that overflows the stack as a failure of the run, once"):
+      val deep = Iterator.iterate[Condition](Condition.Status(level))(Condition.Negate(_)).drop(1000000).next()
+      val vs   = new RuntimeValueSource(phase, conditions = ConditionCatalog(Map("deep" -> deep)))
+      vs.conditionTruths("deep") shouldBe false
+      vs.conditionTruths("deep") shouldBe false
+      val (count, last) = vs.scanFailures
+      count shouldBe 1
+      last.getOrElse("") should include("deep")

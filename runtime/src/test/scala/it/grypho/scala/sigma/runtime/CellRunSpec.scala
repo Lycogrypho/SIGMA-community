@@ -146,3 +146,30 @@ class CellRunSpec extends AnyFunSpec with Matchers with EitherValues:
       counts.head should be > 0
       counts.distinct.size shouldBe 1
       r.units.forall(!_._2.isTicking) shouldBe true   // no unit runs a clock of its own
+
+    // F_0035: a read in the middle of a tick saw the first units after it and the last ones before it.
+    it("never shows a unit behind the one read before it, while the run ticks"):
+      val ids = (1 to 40).map(i => f"U-$i%02d").toVector
+      val r   = CellRun(ProcessCell("Plant", "p", ids.map(unit(_, "fill"))), UnitMode.standard).value
+      def seconds(u: String): Float =
+        r.read(scoped(u, "packml/Admin/AccTimeSinceReset")).fold(fail(s"$u has no clock"))(_.asInstanceOf[RealSignal].value)
+      val ticker = new Thread(() => (1 to 400).foreach(_ => r.stepOnce()))
+      ticker.start()
+      val behind = Iterator.continually((seconds(ids.head), seconds(ids.last)))
+        .takeWhile(_ => ticker.isAlive).filter((first, last) => last < first).take(1).toVector
+      ticker.join()
+      behind shouldBe empty
+
+    // F_0035: it waited 2 s for the tick it was called from.
+    it("is stopped at once by a listener called from a tick"):
+      val r      = run()
+      val waited = new java.util.concurrent.LinkedBlockingQueue[Long]()
+      r.subscribe(scoped("U-01", "packml/Admin/AccTimeSinceReset"), { _ =>
+        val before = System.nanoTime()
+        r.stopTicking()
+        waited.add((System.nanoTime() - before) / 1000000L)
+      })
+      r.startTicking(periodMs = 20)
+      try Option(waited.poll(30, java.util.concurrent.TimeUnit.SECONDS)).getOrElse(fail("no tick was heard")) should be < 1000L
+      finally r.stopTicking()
+      r.isTicking shouldBe false

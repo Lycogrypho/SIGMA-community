@@ -361,6 +361,7 @@ private[hmifrontend] object EmDetail:
                         if !m.contains(tag) then None
                         else Some(
                           button(cls := "btn-icon btn-force-clear", "✕",
+                            title := "Removes the mark only: the value stays until something writes the tag",
                             onClick --> { _ => forcedVar.update(_ - tag) }
                           )
                         )

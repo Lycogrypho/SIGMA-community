@@ -77,12 +77,20 @@ private[hmifrontend] object AppState:
   /** The platforms the server generates, in its order (SIGMA F_0125): what the toolbar's selector
     * offers. Fetched once, by the first [[refresh]]; empty until then. */
   val platformsVar  = Var[Vector[PlatformNode]](Vector.empty)
+  /** Whether the server has a run. Set through [[simulationRunning]]. */
   val simRunningVar = Var(false)
   val libraryVar    = Var[Vector[LibraryEntryMetaNode]](Vector.empty)
 
   /** CM tags whose values have been latched by the inline force column.
-    * Runtime-only — cleared on page reload, never written to the project. */
+    * Runtime-only — cleared on page reload, never written to the project. A run's marks end with it
+    * (F_0035). Clearing a mark releases nothing: the value stays until something writes the tag. */
   val forcedVar = Var[Map[String, Double]](Map.empty)
+
+  /** Take what the server says of the run. A run that started or ended has none of the values forced
+    * before (F_0035). */
+  def simulationRunning(running: Boolean): Unit =
+    if running != simRunningVar.now() then forcedVar.set(Map.empty)
+    simRunningVar.set(running)
 
   /** Fold state the user has set **explicitly**, by section key.
     *
@@ -232,7 +240,7 @@ private[hmifrontend] object AppState:
   def syncSimState(): Unit =
     SimulationService.status().foreach {
       case Right(st) =>
-        simRunningVar.set(st.running)
+        simulationRunning(st.running)
         if st.running then MonitoringService.connect()
       case Left(_)   => ()
     }

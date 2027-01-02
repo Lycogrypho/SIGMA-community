@@ -126,16 +126,13 @@ final class SimController(
         case Some((server, run)) =>
           run.stopTicking()
           client.disconnect()
-          server.stop()
-          running = None
-          nodesChanged()
-          Right(())
+          SimController.ended(() => server.stop(), () => { running = None; nodesChanged() })
     }
 
   /** A field signal, seen by every unit of the run (SIGMA DesignNotes §5.50). */
   def inject(tag: String, value: Double): Either[String, Unit] = withRun { (_, run) =>
-    if injections.sizeIs <= SimController.MaxInjections then injections = injections :+ (run.tickCount + 1, tag, value)
-    run.write(Tag(tag), RealSignal(value.toFloat))
+    val readAt = run.inject(Tag(tag), RealSignal(value.toFloat))
+    if injections.sizeIs <= SimController.MaxInjections then injections = injections :+ (readAt, tag, value)
   }
 
   // ── clock control (M38.2) — the whole run's ───────────────────────────────────────────────────────
@@ -187,7 +184,7 @@ final class SimController(
         case (Some((server, old)), Some(SimController.Started(_, oldProj, cellId, phases))) =>
           val raw     = currentProject()
           val proj    = raw.flattenAll.getOrElse(raw)
-          val carried = old.units.map((u, vs) => u -> CellRun.Carried(vs.snapshot, vs.params)).toMap
+          val carried = old.atBoundary(old.units.map((u, vs) => u -> CellRun.Carried(vs.snapshot, vs.params)).toMap)
           for
             cell <- proj.cells.find(_.name == cellId).toRight(s"unknown cell '$cellId'")
             // A unit the edit removed is dropped from what was asked, not refused: the
@@ -226,7 +223,8 @@ final class SimController(
   def record(name: String): Either[String, Scenario] =
     lock.synchronized {
       (running, startedFrom) match
-        case (Some((_, run)), Some(SimController.Started(_, _, cellId, phases))) =>
+        // Between two ticks, so that the states expected are those of the tick they are expected at.
+        case (Some((_, run)), Some(SimController.Started(_, _, cellId, phases))) => run.atBoundary {
           val started = run.units.filter((_, vs) => vs.snapshot.phaseState != PhaseState.Stopped)
           if name.trim.isEmpty then Left("scenario name must not be blank")
           else if started.isEmpty then Left("no unit has been started, so there is nothing to record")
@@ -248,6 +246,7 @@ final class SimController(
               expectations = started.map((u, vs) =>
                 ScenarioExpectation(at, vs.snapshot.phaseState.toString, unit = Some(u)))
             ))
+        }
         case _ => Left("no simulation is running")
     }
 
@@ -257,50 +256,55 @@ final class SimController(
   private[hmi] def status: SimStatusResponse = status(None)
 
   /** The status of `unit`, or of the run's first unit; the run-wide fields — the clock,
-    * the cell, its units, whether the model changed — are the same for every unit. */
+    * the cell, its units, whether the model changed — are the same for every unit. All of one tick
+    * (F_0035). */
   private[hmi] def status(unit: Option[String]): SimStatusResponse = lock.synchronized {
     running match
       case None => SimStatusResponse(running = false)
       case Some((_, run)) =>
         val (unitId, vs) = unit.flatMap(u => run.source(u).map(u -> _)).getOrElse(run.units.head)
-        val snap = vs.snapshot
-        SimStatusResponse(
-          running      = true,
-          // The *active* phase, not the one started: a `ToPhase` hand-off (M28)
-          // changes it, and reporting the operator's original choice would make
-          // the sequencer's own behaviour invisible.
-          phase        = Some(vs.activePhaseName),
-          ticking      = run.isTicking,
-          tickCount    = run.tickCount,
-          elapsedMs    = vs.elapsedMs,
-          outerState   = Some(snap.phaseState.toString),
-          subStatuses  = snap.activeSubStatuses,
-          // Idle EMs are omitted rather than sent as empty: the question the
-          // panel asks is "what is commanded now".
-          activations  = snap.activations.flatMap(a => a.activeState.map(a.emId -> _)).toMap,
-          conditions   = vs.conditionTruths,
-          timeline     = vs.history.map(e =>
-            SimTransitionNode(e.tickIndex, e.elapsedMs, e.phase, e.from, e.to, e.subStatus)),
-          modelChanged = startedFrom.exists(_.raw != currentProject()),
-          // M42.12 — the mode in force, the vocabulary to choose from, and what
-          // the run last refused. The modes come from the project rather than a
-          // frontend copy: a project may declare its own beyond the standard three.
-          mode         = Some(snap.mode),
-          // SIGMA F_0120 — the modes the run was built with, which its mode commands are checked against.
-          modes        = startedFrom.fold(currentProject().modes)(_.flat.modes).map(m => SimModeNode(m.name, m.number)),
-          refusal      = snap.refusal.map(r => s"${r.what} refused — ${r.reason}"),
-          requestedMode = vs.requestedMode,
-          params       = paramNodes(run.cell, unitId, vs),
-          cell         = Some(run.cell),
-          units        = run.units.map(_._1),
-          unit         = Some(unitId),
-          received     = startedFrom.fold(Vector.empty[String])(s =>
-                           Interfaces.cellExchange(s.flat.cells, s.flat.wiring, run.cell).forced),
-          controllers  = AcFaceplate.nodes(vs.acRecords),
-          scanFailures = run.scanFailures._1,
-          scanFailure  = run.scanFailures._2
-        )
+        val edited = modelChanged   // compares two projects, so before the clock is held
+        run.atBoundary(statusOf(run, unitId, vs, edited))
   }
+
+  private def statusOf(run: CellRun, unitId: String, vs: RuntimeValueSource, edited: Boolean): SimStatusResponse =
+    val snap = vs.snapshot
+    SimStatusResponse(
+      running      = true,
+      // The *active* phase, not the one started: a `ToPhase` hand-off (M28)
+      // changes it, and reporting the operator's original choice would make
+      // the sequencer's own behaviour invisible.
+      phase        = Some(vs.activePhaseName),
+      ticking      = run.isTicking,
+      tickCount    = run.tickCount,
+      elapsedMs    = vs.elapsedMs,
+      outerState   = Some(snap.phaseState.toString),
+      subStatuses  = snap.activeSubStatuses,
+      // Idle EMs are omitted rather than sent as empty: the question the
+      // panel asks is "what is commanded now".
+      activations  = snap.activations.flatMap(a => a.activeState.map(a.emId -> _)).toMap,
+      conditions   = vs.conditionTruths,
+      timeline     = vs.history.map(e =>
+        SimTransitionNode(e.tickIndex, e.elapsedMs, e.phase, e.from, e.to, e.subStatus)),
+      modelChanged = edited,
+      // M42.12 — the mode in force, the vocabulary to choose from, and what
+      // the run last refused. The modes come from the project rather than a
+      // frontend copy: a project may declare its own beyond the standard three.
+      mode         = Some(snap.mode),
+      // SIGMA F_0120 — the modes the run was built with, which its mode commands are checked against.
+      modes        = startedFrom.fold(currentProject().modes)(_.flat.modes).map(m => SimModeNode(m.name, m.number)),
+      refusal      = snap.refusal.map(r => s"${r.what} refused — ${r.reason}"),
+      requestedMode = vs.requestedMode,
+      params       = paramNodes(run.cell, unitId, vs),
+      cell         = Some(run.cell),
+      units        = run.units.map(_._1),
+      unit         = Some(unitId),
+      received     = startedFrom.fold(Vector.empty[String])(s =>
+                       Interfaces.cellExchange(s.flat.cells, s.flat.wiring, run.cell).forced),
+      controllers  = AcFaceplate.nodes(vs.acRecords),
+      scanFailures = run.scanFailures._1,
+      scanFailure  = run.scanFailures._2
+    )
 
   /** A unit's parameters for the panel (SIGMA F_0004 step 6), each with the node path the OPC
     * namespace built for it — one definition, `NodePaths`, under the unit's controller.
@@ -399,6 +403,18 @@ object SimController:
         nodesChanged()
         Left(s"reload failed: ${e.getMessage}")
 
+  /** Close a run whose clock is stopped: its server, then `done`, whether the server closed or not
+    * (F_0035). A failure left the run "running" on a server that was gone, with no way back. */
+  private[hmi] def ended(stopServer: () => Unit, done: () => Unit): Either[String, Unit] =
+    try
+      stopServer()
+      Right(())
+    catch
+      case NonFatal(e) =>
+        Left("the simulation ended, but its OPC UA server did not close in order: " +
+          Option(e.getMessage).getOrElse(e.getClass.getSimpleName))
+    finally done()
+
   /** The system's reason when `e` comes of an address or port that could not be bound (F_0027). */
   private[hmi] def bindFailure(e: Throwable): Option[String] =
     Iterator.iterate(Option(e))(_.flatMap(t => Option(t.getCause))).takeWhile(_.isDefined).take(20).flatten
@@ -424,5 +440,6 @@ object SimController:
     val slash       = afterScheme.indexOf('/')
     val hostPort    = if slash >= 0 then afterScheme.substring(0, slash) else afterScheme
     val serverName  = if slash >= 0 then afterScheme.substring(slash + 1) else "sigma"
-    val port        = hostPort.substring(hostPort.indexOf(':') + 1).toIntOption.getOrElse(4840)
+    // The last colon: an IPv6 address, in brackets, has colons of its own (F_0035).
+    val port        = hostPort.substring(hostPort.lastIndexOf(':') + 1).toIntOption.getOrElse(4840)
     OpcServerConfig(host = host, port = port, serverName = serverName)

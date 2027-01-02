@@ -230,7 +230,7 @@ private[hmifrontend] object UnitDetail:
                     SimulationService.start(cellName, u.id, ph).foreach {
                       case Right(st) =>
                         errorVar.set(None)
-                        simRunningVar.set(st.running)
+                        simulationRunning(st.running)
                         if st.running then MonitoringService.connect()
                       case Left(e) => errorVar.set(Some(e.error))
                     }
@@ -244,7 +244,7 @@ private[hmifrontend] object UnitDetail:
                 onClick --> { _ =>
                   SimulationService.stop().foreach {
                     case Right(_) =>
-                      errorVar.set(None); simRunningVar.set(false); MonitoringService.disconnect()
+                      errorVar.set(None); simulationRunning(false); MonitoringService.disconnect()
                     case Left(e) => errorVar.set(Some(e.error))
                   }
                 }

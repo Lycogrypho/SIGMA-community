@@ -216,7 +216,7 @@ private[hmifrontend] object Toolbar:
             onClick --> { _ =>
               SimulationService.stop().foreach {
                 case Right(_) =>
-                  errorVar.set(None); simRunningVar.set(false); MonitoringService.disconnect()
+                  errorVar.set(None); simulationRunning(false); MonitoringService.disconnect()
                 case Left(e) => errorVar.set(Some(e.error))
               }
             }

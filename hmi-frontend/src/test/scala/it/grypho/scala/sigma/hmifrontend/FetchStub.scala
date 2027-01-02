@@ -53,6 +53,15 @@ object FetchStub:
 
   def unreachable(fragment: String): Unit = unreachables += fragment
 
+  /** The next request whose URL contains the fragment is answered, with what it would have got when
+    * it was made, only once the function returned here is called (F_0035): a slow answer. */
+  private var held = Option.empty[(String, js.Promise[Unit])]
+
+  def holdNext(fragment: String): () => Unit =
+    var release: () => Unit = () => ()
+    held = Some(fragment -> new js.Promise[Unit]((resolve, _) => release = () => { val _ = resolve(()) }))
+    () => release()
+
   /** The global object, as a value. `fetch` is read and written as its property, as
     * `ConfirmStub` and `EventSourceStub` do (SIGMA F_0089): `js.Dynamic.global.fetch = f`
     * compiles to a bare `fetch = f`, an assignment to an undeclared global that strict
@@ -70,6 +79,7 @@ object FetchStub:
     refusals.clear()
     answers.clear()
     unreachables.clear()
+    held = None
     val json = write(TestFixture.hierarchy)
     val fn: js.Function2[js.Any, js.Any, js.Promise[js.Any]] = (url, init) =>
       val d      = init.asInstanceOf[js.Dynamic]
@@ -90,11 +100,15 @@ object FetchStub:
         js.Promise.reject(js.Dynamic.newInstance(js.Dynamic.global.TypeError)("Failed to fetch"))
           .asInstanceOf[js.Promise[js.Any]]
       else
-        js.Promise.resolve[js.Any](js.Dynamic.literal(
+        val answer: js.Any = js.Dynamic.literal(
           ok     = ok,
           status = status,
           text   = js.Any.fromFunction0(() => js.Promise.resolve[String](text))
-        ))
+        )
+        held.filter((f, _) => url.toString.contains(f)).fold(js.Promise.resolve[js.Any](answer)) { (_, released) =>
+          held = None
+          released.`then`[js.Any](_ => answer)
+        }
     globalObject.updateDynamic("fetch")(fn)
 
   def uninstall(): Unit =

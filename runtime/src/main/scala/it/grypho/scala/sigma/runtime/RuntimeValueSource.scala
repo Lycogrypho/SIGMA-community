@@ -8,6 +8,7 @@ import it.grypho.scala.sigma.core.behavior.{
   Subscription, Tag, UnitMode, ValueSource
 }
 import scala.collection.mutable
+import scala.util.control.NonFatal
 
 /** Tag-name constants and helpers for synthetic (non-field) nodes exposed by
   * [[RuntimeValueSource]]. */
@@ -160,6 +161,8 @@ final class RuntimeValueSource(
   // SIGMA F_0121 — scans that threw, and the last one's message.
   private var _scanFailures    = 0
   private var _lastScanFailure = Option.empty[String]
+  /** The conditions already reported as too deep to evaluate. */
+  private var _tooDeep         = Set.empty[String]
 
   /** Every phase this source can run: the starting phase plus its siblings, de-duplicated by name. */
   private val allPhases: Vector[Phase] =
@@ -289,7 +292,9 @@ final class RuntimeValueSource(
     *
     * A condition that throws is reported as `false` rather than propagating —
     * this is a diagnostic view, and one bad catalog entry must not take out the
-    * status endpoint that would show it. */
+    * status endpoint that would show it. That is no failure: a condition on another phase's
+    * parameter throws while this one runs. One that overflows the stack is, and is counted once in
+    * [[scanFailures]] (F_0035). */
   def conditionTruths: Map[String, Boolean] =
     val snap   = lock.synchronized(_snapshot)
     val ms     = lock.synchronized(_elapsedMs)
@@ -298,7 +303,12 @@ final class RuntimeValueSource(
       val truth =
         try ConditionEvaluator.evaluate(cond, snap.signals, ms, values,
               timerCounts = snap.timerCounts, catalog = conditions)
-        catch case _: Throwable => false
+        catch
+          case NonFatal(_)           => false
+          case _: StackOverflowError =>
+            val first = lock.synchronized { val f = !_tooDeep(name); _tooDeep += name; f }
+            if first then failed(s"condition '$name' is too deep to evaluate (stack overflow)")
+            false
       name -> truth
     }
 
@@ -375,7 +385,9 @@ final class RuntimeValueSource(
     * message changes, so a defect repeating every tick logs once. It used to be swallowed, and a
     * run whose scans all failed showed a frozen state under a moving clock. */
   private def scanFailed(e: Throwable): Unit =
-    val msg = Option(e.getMessage).fold(e.getClass.getName)(m => s"${e.getClass.getSimpleName}: $m")
+    failed(Option(e.getMessage).fold(e.getClass.getName)(m => s"${e.getClass.getSimpleName}: $m"))
+
+  private def failed(msg: String): Unit =
     val (changed, at) = lock.synchronized {
       _scanFailures += 1
       val c = !_lastScanFailure.contains(msg)

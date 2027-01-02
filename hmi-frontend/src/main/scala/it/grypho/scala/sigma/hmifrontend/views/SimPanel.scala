@@ -53,7 +53,7 @@ private[hmifrontend] object SimPanel:
       case Right(st) =>
         staleVar.set(None)
         statusVar.set(Some(st))
-        simRunningVar.set(st.running)
+        simulationRunning(st.running)
         if st.running then startPolling() else stopPolling()
       case Left(e) => staleVar.set(Some(e.error))
 
@@ -63,7 +63,7 @@ private[hmifrontend] object SimPanel:
 
   private def act(f: => scala.concurrent.Future[Either[MutationError, SimStatusResponse]]): Unit =
     f.foreach {
-      case Right(st) => statusVar.set(Some(st)); simRunningVar.set(st.running); errorVar.set(None)
+      case Right(st) => statusVar.set(Some(st)); simulationRunning(st.running); errorVar.set(None)
       case Left(e)   => errorVar.set(Some(e.error))
     }
 
