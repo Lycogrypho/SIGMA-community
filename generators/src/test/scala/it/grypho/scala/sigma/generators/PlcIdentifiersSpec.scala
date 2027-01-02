@@ -87,7 +87,7 @@ class PlcIdentifiersSpec extends AnyFunSpec with Matchers:
         .should(include("'U1_EM1' in FB_Phase_U1_fill"))
 
     it("leaves no mark in the code it accepts"):
-      generated(reading("LT1", "level")) should (include("IF (LT1.Val_Eff > 5.0) THEN") and not include "\uFFFF")
+      generated(reading("LT1", "level")) should (include("IF (LT1.Val_Act > 5.0) THEN") and not include "\uFFFF")
 
     it("is refused as a tag an equipment module commands or guards a command with"):
       def em(output: String, guards: Vector[ConditionRef] = Vector.empty) = EquipmentModule("EM1", "em",

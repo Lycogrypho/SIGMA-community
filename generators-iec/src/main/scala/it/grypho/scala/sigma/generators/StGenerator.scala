@@ -1362,13 +1362,15 @@ object StGenerator extends Generator:
 
   /** How a condition reads each tag of `cell` (SIGMA F_0070; SIGMA DesignNotes §5.53): a primitive
     * module's effective value from its `CM_*` record, a composite's channel and a tag no
-    * module declares by their global variable, as [[globalsBlock]] declares them. */
+    * module declares by their global variable, as [[globalsBlock]] declares them. An analog input's
+    * is its value in engineering units, which the model's thresholds are in (F_0106). */
   private def stReads(
       cell: ProcessCell, recs: Records, links: Vector[InterfaceLayout], commLost: String => Option[String]
   ): Map[String, String] =
     // SIGMA F_0101 — a fault and a lost link as the SCADA copy reads them: one spelling of each.
     val scada = scadaSpelling(cell, Map.empty, links, recs)
     TagReads.spelled(cell, commLost) {
+      case (TagRead.Record(CmType.AI), id) => s"${recs(id)}.Val_Act"
       case (TagRead.Record(_), id)     => s"${recs(id)}.Val_Eff"
       case (TagRead.Fault(t, _, m), _) => scada(None, ScadaSource.ModuleMember(t, m)).getOrElse(TagReads.noFault(t, m))
       case (TagRead.CommLost(b), _)    => scada(None, ScadaSource.InterfaceStatus(b, Interfaces.CommLostStatus)).getOrElse("FALSE")

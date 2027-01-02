@@ -7,7 +7,7 @@ import it.grypho.scala.sigma.core.behavior.*
   *
   * Each text field of the module's type feeds the record member it [[CmTextField.wires]]: one
   * naming a state of the module's EM as `(<that EM's State> = <the state's index>)`, one naming
-  * a module as that module's `Val_Eff` — the read a condition makes of it. A reference that
+  * a module as the read a condition makes of it ([[TagRead.Record]]). A reference that
   * resolves nowhere, which `Validate` refuses, wires nothing, and says so in a `SIGMA:TODO`.
   */
 private[generators] object CmWiring:

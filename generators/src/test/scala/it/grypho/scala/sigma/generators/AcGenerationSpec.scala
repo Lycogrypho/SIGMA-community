@@ -37,8 +37,8 @@ class AcGenerationSpec extends AnyFunSpec with Matchers:
 
     it("wires each input, CV and AO value before its FB call, and gives it the tick"):
       val rec = at(files, "cm_ac.st")
-      rec should include("AC_01.Input1_Live := PT_01.Val_Eff;  (* input 'PT1' reads 'PT-01' *)")
-      rec should include("AC_01.Input2_Live := PT_02.Val_Eff;  (* input 'PT2' reads 'PT-02' *)")
+      rec should include("AC_01.Input1_Live := PT_01.Val_Act;  (* input 'PT1' reads 'PT-01' *)")
+      rec should include("AC_01.Input2_Live := PT_02.Val_Act;  (* input 'PT2' reads 'PT-02' *)")
       rec should include("AC_01.Cv1_Live := 1.0 * AC_01.Input1_Live - 1.0 * AC_01.Input2_Live;  (* CV 'dP' *)")
       rec should include("AC_01.Output1_AoValue := P_01.Val_Eff;  (* output 'P1' drives 'P-01' *)")
       rec should include("FB_AC_01(rec := AC_01, Tick_1s := Tick_1s);")
@@ -54,7 +54,7 @@ class AcGenerationSpec extends AnyFunSpec with Matchers:
       val rec = at(withChecksum(StGenerator.generate(project, GenerateOptions(CmLayout.Batched))), "cm_ac.st")
       rec should include("CM_AC_Recs : ARRAY[1..1] OF CM_AC := [")
       rec should include(s"Config_Checksum := $sum, ")
-      rec should include("CM_AC_Recs[IDX_AC_01].Input1_Live := CM_AI_Recs[IDX_PT_01].Val_Eff;")
+      rec should include("CM_AC_Recs[IDX_AC_01].Input1_Live := CM_AI_Recs[IDX_PT_01].Val_Act;")
 
   // SIGMA F_0098 step 3: a controller laid out under its controller's name keeps its cell's in the
   // checksum, as the simulation and the ACA's file compute it.

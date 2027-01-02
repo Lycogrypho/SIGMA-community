@@ -27,7 +27,7 @@ class AccumulatorGenerationSpec extends AnyFunSpec with Matchers:
       rh should include("RH_01.Val_Input := (U_01_EM_01.State = 1);  (* Config_TriggerState 'Running' *)")
       rh should include("FB_RH_01(rec := RH_01, Tick_1s := Tick_1s);")
       rh.indexOf("RH_01.Val_Input") should be < rh.indexOf("FB_RH_01(rec")
-      at(files, "cm_totalizer.st") should include("TOT_01.Val_Rate := FT_01.Val_Eff;")
+      at(files, "cm_totalizer.st") should include("TOT_01.Val_Rate := FT_01.Val_Act;")
       val cnt = at(files, "cm_counter.st")
       cnt should include("CNT_01.Val_Input := LS_01.Val_Eff;")
       cnt should include("FB_CNT_01(rec := CNT_01);")

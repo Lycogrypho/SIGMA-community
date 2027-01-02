@@ -150,7 +150,7 @@ object AcRecord:
 
   /** The members each input slot repeats. */
   val inputMembers: Vector[AcMember] = Vector(
-    in("Input{n}_Live", Real, Internal, describes = "its AI's Val_Eff, wired every scan"),
+    in("Input{n}_Live", Real, Internal, describes = "its AI's Val_Act, wired every scan"),
     in("Input{n}_Value", Real, PlcWrites, "input.{alias}", describes = "latched at each publish"),
     in("Input{n}_RangeLo", Real, Parameters, "input.{alias}.range.lo"),
     in("Input{n}_RangeHi", Real, Parameters, "input.{alias}.range.hi", initial = 100.0),

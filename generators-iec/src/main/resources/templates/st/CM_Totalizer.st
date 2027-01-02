@@ -22,7 +22,7 @@ STRUCT
     Commands_Reset       : BOOL    := FALSE; (* level: zeroes the total, then clears itself *)
 
     (* 4.4 Values *)
-    Val_Rate             : REAL    := 0.0;   (* wired from the source module's Val_Eff before the FB call *)
+    Val_Rate             : REAL    := 0.0;   (* wired from the source AI's Val_Act before the FB call *)
     Val_Total            : LREAL   := 0.0;   (* the record is RETAIN; a REAL stops counting once a second's share is under half its last bit *)
     Val_Eff              : REAL    := 0.0;   (* the total, read by conditions and the SCADA *)
 END_STRUCT

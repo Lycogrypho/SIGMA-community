@@ -21,7 +21,7 @@ nav_order: 6
 | Alarm classes present | none |
 | SIGMA `CmType` | `Totalizer` |
 | Depends on ticks | `Tick_1s` (one second of rate) |
-| Wired from | `Config_SourceTag`: an AI of the same unit, its `Val_Eff` → `Val_Rate` |
+| Wired from | `Config_SourceTag`: an AI of the same unit, its `Val_Act` → `Val_Rate` |
 
 ## 1. Overview
 
@@ -51,7 +51,7 @@ reads the total itself (`Val_Eff`) in a condition.
 | `Config_Preset` | `REAL` | HMI | `0.0` | the target; `0` = none |
 | `Status_Reached` | `BOOL` | FB | `FALSE` | the total reached the preset |
 | `Commands_Reset` | `BOOL` | EM state / SCADA | `FALSE` | level: zeroes the total, then clears itself |
-| `Val_Rate` | `REAL` | generated wiring | `0.0` | the source's `Val_Eff` |
+| `Val_Rate` | `REAL` | generated wiring | `0.0` | the source's `Val_Act`, in engineering units |
 | `Val_Total` | `LREAL` | FB | `0.0` | retained |
 | `Val_Eff` | `REAL` | FB | `0.0` | the total, rounded to a `REAL`'s seven digits |
 
@@ -76,7 +76,7 @@ rec.Status_Reached := (rec.Config_Preset > 0.0) AND (rec.Val_Total >= REAL_TO_LR
 ## 11. Generated wiring and placement
 
 ```iecst
-TOT_01.Val_Rate := FT_01.Val_Eff;  (* Config_SourceTag 'FT-01' *)
+TOT_01.Val_Rate := FT_01.Val_Act;  (* Config_SourceTag 'FT-01' *)
 FB_TOT_01(rec := TOT_01, Tick_1s := Tick_1s);
 ```
 

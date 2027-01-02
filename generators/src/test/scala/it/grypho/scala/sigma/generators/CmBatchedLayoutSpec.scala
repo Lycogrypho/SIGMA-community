@@ -74,7 +74,7 @@ class CmBatchedLayoutSpec extends AnyFunSpec with Matchers:
       at(files, "cm_do.st") should not include "FB_XV_01"
 
     it("spells the interlock, the I/O mapping, the commands and the condition reads by index"):
-      at(files, "cm_do.st") should include ("CM_DO_Recs[IDX_XV_01].Val_Interlock := NOT ((CM_AI_Recs[IDX_LT_01].Val_Eff > 10.0));")
+      at(files, "cm_do.st") should include ("CM_DO_Recs[IDX_XV_01].Val_Interlock := NOT ((CM_AI_Recs[IDX_LT_01].Val_Act > 10.0));")
       at(files, "cm_do.st") should include ("XV_01_Q := CM_DO_Recs[IDX_XV_01].Val_Act;")
       at(files, "cm_di.st") should include ("CM_DI_Recs[IDX_LSH_01].Val_Raw := LSH_01_I;")
       val emFb = at(files, "em_U_01_EM_01.st")

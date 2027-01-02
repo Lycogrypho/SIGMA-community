@@ -719,8 +719,8 @@ class StGeneratorSpec extends AnyFunSpec with Matchers:
     it("writes the transitions as one IF, in their order, so the first that holds wins"):
       // "completing" is 16 under PackML numbering (M42.1)
       machineFile should include(
-        """                IF TT_01.Val_Eff THEN SubState_Execute := 1;  (* → hold *)
-          |                ELSIF TT_01.Val_Eff THEN State := 16; SubState_Execute := 0;  (* → completing *)
+        """                IF TT_01.Val_Act THEN SubState_Execute := 1;  (* → hold *)
+          |                ELSIF TT_01.Val_Act THEN State := 16; SubState_Execute := 0;  (* → completing *)
           |                END_IF
           |""".stripMargin.replace("\r", ""))
 
@@ -738,7 +738,7 @@ class StGeneratorSpec extends AnyFunSpec with Matchers:
           case TransitionTarget.ToPhase(_) => "RequestedPhase := 2; State := 17; "
           case _                           => "State := 11; "
         withClue(s"${s.key}, $exit: ") {
-          file should include(s"                IF TT_01.Val_Eff THEN ${moves}SubState_${s.label} := 0;  (* ")
+          file should include(s"                IF TT_01.Val_Act THEN ${moves}SubState_${s.label} := 0;  (* ")
         }
 
     // F_0074 — a command wrote State alone, so a phase aborted in the middle of its sequence started

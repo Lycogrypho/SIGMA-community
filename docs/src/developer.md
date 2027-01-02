@@ -1249,7 +1249,8 @@ interactive simulation cannot run different engines.
 
 **A condition reads a control module's effective value, in every backend (SIGMA F_0070).** A tag a
 primitive module declares is read as that module's `Val_Eff` — inverted, simulated or forced
-as the module has made it — a composite's channel and a tag no module declares as plain
+as the module has made it — or, for an analog input, as its `Val_Act`, the value in engineering
+units that the model's thresholds are in; a composite's channel and a tag no module declares as plain
 variables, which each backend declares (the latter typed REAL when a threshold compares it,
 with its address). `generators.TagReads` is the one classification; each condition compiler
 only spells it, through `CondScope.io`. The three compilers once chose their own renderings,

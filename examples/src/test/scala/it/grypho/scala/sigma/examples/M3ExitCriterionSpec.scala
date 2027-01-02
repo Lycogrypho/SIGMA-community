@@ -84,7 +84,7 @@ class M3ExitCriterionSpec extends AnyFunSpec with Matchers:
     // SIGMA F_0070 — and the level transmitter's effective value, not its record.
     it("heater EM FB commands HT_01_01_01 in the heating state through its guard"):
       stFile("tank_cell", "em_TK_01_EM_01_01.st") should include(
-        "HT_01_01_01.Commands_AutoIn := (LT_01_03_01.Val_Eff > TK_01_EM_01_03_Min_level);")
+        "HT_01_01_01.Commands_AutoIn := (LT_01_03_01.Val_Act > TK_01_EM_01_03_Min_level);")
 
   // ── ST Phase function blocks ──────────────────────────────────────────────
 

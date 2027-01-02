@@ -4,7 +4,8 @@ import it.grypho.scala.sigma.core.behavior.*
 
 /** What a tag a condition reads is, to the code that reads it (SIGMA F_0070; SIGMA DesignNotes §5.53). */
 private[generators] enum TagRead:
-  /** A primitive control module's: the condition reads its record's effective value. */
+  /** A primitive control module's: the condition reads its record's effective value, `Val_Act` for an
+    * analog input, whose `Val_Eff` is not scaled yet (F_0106), and `Val_Eff` for any other. */
   case Record(cmType: CmType)
   /** A composite module's channel: a plain variable every backend declares. */
   case Channel(analog: Boolean)

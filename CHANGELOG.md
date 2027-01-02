@@ -97,6 +97,12 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   device went back to normal after about nine hours without an answer, and stayed so for nine more,
   with the link still down; an interlock on it then permitted on old values. 1.0.0 has this fault.
   Generate again any controller that has interfaces.
+- **Conditions compare an analog input in its engineering units.** In Structured Text, a threshold, a
+  totalizer, an advanced controller's input and the SCADA copy read the value before the scaling:
+  with a raw range up to 27648 for 0 to 100 %, `LT > 80` held from 0.3 % on. 1.0.0 has this fault, and
+  the simulation did not show it. An input whose two ranges are equal, the default, is not affected.
+  If you wrote thresholds in raw units to work around it, write them in engineering units; then
+  **generate the whole controller again.**
 
 ## 1.0.0
 

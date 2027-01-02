@@ -32,11 +32,11 @@ class ParamVarsSpec extends AnyFunSpec with Matchers:
       file(st, "phase_U_01_fill.st") should include("U_01_EM_01_speed := rate;")
 
     it("compiles an interlock on param(emPath.x) to the EM's variable"):
-      file(st, "cm_do.st") should include("XV_01.Val_Interlock := NOT ((LT_01.Val_Eff > U_01_EM_01_speed));")
+      file(st, "cm_do.st") should include("XV_01.Val_Interlock := NOT ((LT_01.Val_Act > U_01_EM_01_speed));")
 
     it("compiles a phase guard on a bare name to the phase's input, and a timer as REAL"):
       val ph = file(st, "phase_U_01_fill.st")
-      ph should include("IF (LT_01.Val_Eff > rate) THEN")
+      ph should include("IF (LT_01.Val_Act > rate) THEN")
       ph should include(">= rate) THEN")
       ph should include("DINT_TO_REAL(timer_dwell)")
 

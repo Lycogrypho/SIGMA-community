@@ -757,6 +757,7 @@ Every type says what its channel is (`CmType.io`, `CmType.analog`); specs are on
 | Rule | Behaviour |
 |---|---|
 | I/O variable | one per input or output module; an internal module has no channel, no variable and no address, and its `Val_Eff` is read like any module's |
+| Value read | a condition, a totalizer, a controller's input and the SCADA copy read an AI's `Val_Act`, in engineering units, and any other module's `Val_Eff` |
 | Scan order (`CmType.scanOrder`) | inputs, then internal modules, then outputs; digital before analog within each |
 | Record spelling | only through each backend's `Records`; **st** may lay records out batched (`--cm-layout batched`) |
 | Retention | CM records are retentive |
