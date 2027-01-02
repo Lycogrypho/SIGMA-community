@@ -8,6 +8,10 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
 
 ## Unreleased
 
+- **A generated phase can be started after a download.** In Structured Text, the block of a phase
+  started in state 0, which is no PackML state, so it ignored every command and did nothing. 1.0.0
+  has this fault; the simulation did not show it. A phase now starts in Stopped. **Generate your
+  phases again.**
 - **The command line refuses what it used to skip**: an option a command does not have, an option
   without its value, or an argument too many exits 1 and runs nothing. A script that passed one of
   these ran on a default, and now has to be corrected.

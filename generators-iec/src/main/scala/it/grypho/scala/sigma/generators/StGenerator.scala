@@ -643,7 +643,8 @@ object StGenerator extends Generator:
     sb ++= s"    CurrentState   : INT := ${OuterStateRegistry.index("stopped")};\n"
     sb ++= "END_VAR\n"
     sb ++= "VAR\n"
-    sb ++= "    State            : INT;\n"
+    // F_0101 — 0 is no PackML state: a phase that starts there runs no branch, and no command moves it.
+    sb ++= s"    State            : INT := ${OuterStateRegistry.index("stopped")};\n"
     // SIGMA F_0138 — seconds in a DINT, as L5X and the simulation count them: a UINT wrapped at
     // 65535 s (18 h), so a longer threshold never fired.
     sb ++= "    PhaseTimer       : DINT := 0;\n"

@@ -455,8 +455,11 @@ class StGeneratorSpec extends AnyFunSpec with Matchers:
     it("VAR_INPUT contains Tick_1s : BOOL for the phase duration counter"):
       phaseFile("PhaseCell", "fill") should include regex "Tick_1s\\s+: BOOL;"
 
-    it("VAR block contains State : INT"):
-      phaseFile("PhaseCell", "fill") should include("State            : INT;")
+    // F_0101 — 0 is no state: a phase that starts there runs no branch, and no command moves it.
+    it("starts in Stopped, as the simulation does"):
+      val stopped = OuterStateRegistry.index("stopped")
+      phaseFile("PhaseCell", "fill") should include(s"    State            : INT := $stopped;")
+      phaseFile("PhaseCell", "fill") should include(s"\n    $stopped:  (* Stopped *)\n")
 
     it("VAR block contains PhaseTimer : DINT initialized to 0"):
       phaseFile("PhaseCell", "fill") should include("PhaseTimer       : DINT := 0;")
