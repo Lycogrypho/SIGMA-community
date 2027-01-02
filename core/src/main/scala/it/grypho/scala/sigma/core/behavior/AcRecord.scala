@@ -131,7 +131,7 @@ object AcRecord:
     m("Fault_CvRange", Bool, Status, describes = "a CV is out of its range"),
     m("Fault_ParamRefused", Bool, Status, describes = "the last staged edit failed the PLC's checks"),
     m("Fault_PageAction", Bool, Status, describes = "an action from the ACA's page (event 18), latched"),
-    m("Fault_ModelUnasked", Bool, Status, describes = "model.version moved with no request answered, latched"),
+    m("Fault_ModelUnasked", Bool, Status, describes = "model.version moved with nothing from the PLC to explain it, latched"),
     m("Val_Eff", Bool, Status, describes = "Status_Active, read by conditions and the SCADA"),
     m("Pace_Elapsed", Dint, Internal),
     m("Stale_Elapsed", Dint, Internal),

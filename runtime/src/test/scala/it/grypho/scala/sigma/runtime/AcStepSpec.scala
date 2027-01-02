@@ -129,6 +129,50 @@ class AcStepSpec extends AnyFunSpec with Matchers:
       val acked = AcStep.scan(page.set("Commands_AlmAck", true), tick = false)
       (acked.flag("Fault_PageAction"), acked.flag("Fault_ModelUnasked")) shouldBe (false, false)
 
+    describe("a model change"):
+
+      /** The second `aca.cycle` after one that carried model 3 and event 7: the model moves to 4, with
+        * what `more` writes beside it. */
+      def moved(more: (String, Double | Boolean)*): AcRecordState =
+        def put(s: AcRecordState, fields: Seq[(String, Double | Boolean)]): AcRecordState =
+          fields.foldLeft(s) { case (r, (name, value)) => value match
+            case d: Double  => r.set(name, d)
+            case b: Boolean => r.set(name, b)
+          }
+        val first = AcStep.scan(put(start, Seq("Adaptation_Allowed" -> false, "Event_Count" -> 7.0,
+          "Event_Code" -> 19.0, "Model_Version" -> 3.0, "Aca_Cycle" -> 1.0)), tick = false)
+        AcStep.scan(put(first, Seq("Model_Version" -> 4.0, "Aca_Cycle" -> 2.0) ++ more), tick = false)
+
+      def unasked(more: (String, Double | Boolean)*): Boolean = moved(more*).flag("Fault_ModelUnasked")
+
+      it("is unasked in control or off, with no event"):
+        unasked("Status_Mode" -> 2.0) shouldBe true
+        unasked("Status_Mode" -> 0.0) shouldBe true
+
+      it("is expected while the ACA learns, alone or in hybrid"):
+        unasked("Status_Mode" -> 1.0) shouldBe false
+        unasked("Status_Mode" -> 3.0) shouldBe false
+
+      it("is expected with a request answered"):
+        unasked("Status_Mode" -> 2.0, "Autotune_Answered" -> 1.0) shouldBe false
+        unasked("Status_Mode" -> 2.0, "Restore_Answered" -> 1.0) shouldBe false
+
+      it("is expected with the PLC's own parameter edit (event 19), in any mode"):
+        unasked("Status_Mode" -> 2.0, "Event_Code" -> 19.0, "Event_Count" -> 8.0) shouldBe false
+        unasked("Status_Mode" -> 0.0, "Event_Code" -> 19.0, "Event_Count" -> 8.0) shouldBe false
+
+      it("is unasked when event 19 stands from an earlier cycle"):
+        unasked("Status_Mode" -> 2.0, "Event_Code" -> 19.0) shouldBe true
+
+      it("is expected with a tuning (event 12) only where the PLC allows adaptation"):
+        unasked("Status_Mode" -> 2.0, "Event_Code" -> 12.0, "Event_Count" -> 8.0, "Adaptation_Allowed" -> true) shouldBe false
+        unasked("Status_Mode" -> 2.0, "Event_Code" -> 12.0, "Event_Count" -> 8.0) shouldBe true
+        unasked("Status_Mode" -> 2.0, "Event_Code" -> 12.0, "Adaptation_Allowed" -> true) shouldBe true
+
+      it("made from the page while learning is reported as the page action alone"):
+        val s = moved("Status_Mode" -> 1.0, "Event_Code" -> 18.0, "Event_Count" -> 8.0)
+        (s.flag("Fault_PageAction"), s.flag("Fault_ModelUnasked")) shouldBe (true, false)
+
     it("flags an input out of its range"):
       run(start, 1, FollowAca(1, 0), level = 120).flag("Fault_InputRange") shouldBe true
       run(start, 1, FollowAca(1, 0), level = 99).flag("Fault_InputRange") shouldBe false

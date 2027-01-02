@@ -58,6 +58,15 @@ class AcTemplateSpec extends AnyFunSpec with Matchers:
         "rec.Output1_DeadBand := rec.Edit_Output1_DeadBand;", "rec.Param_Revision := rec.Param_Revision + 1;",
         "rec.Fault_ParamRefused := TRUE;")
 
+    it("latches a model change that neither a request, a Learn, the PLC's own edit nor an allowed tuning explains"):
+      lines(st) should contain inOrder (
+        "IF (rec.Model_Version <> rec.Prev_ModelVersion) AND (rec.Autotune_Answered = rec.Prev_AutotuneAnswered)",
+        "AND (rec.Restore_Answered = rec.Prev_RestoreAnswered)",
+        "AND (rec.Status_Mode <> 1) AND (rec.Status_Mode <> 3)",
+        "AND ((rec.Event_Count = rec.Prev_EventCount)",
+        "OR ((rec.Event_Code <> 19) AND ((rec.Event_Code <> 12) OR NOT rec.Adaptation_Allowed))) THEN",
+        "rec.Fault_ModelUnasked := TRUE;", "rec.Prev_EventCount := rec.Event_Count;")
+
     it("advances a request counter once per rising edge of its command"):
       lines(st) should contain inOrder ("IF rec.Commands_Autotune AND NOT rec.Prev_Autotune THEN",
         "rec.Autotune_Request := rec.Autotune_Request + 1;", "rec.Prev_Autotune := rec.Commands_Autotune;",

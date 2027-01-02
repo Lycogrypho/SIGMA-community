@@ -21,7 +21,8 @@ final case class AcRecordState(values: Map[String, Double] = Map.empty):
   *  3. range checks of the inputs and CVs in use;
   *  4. the ACA's freshness and contract, and whether the controller is active;
   *  5. in the scan `Aca_Cycle` changes, the targets taken and — from the second such scan — a page
-  *     action and an unasked model change latched;
+  *     action and an unasked model change latched (one that no answered request, learn or hybrid
+  *     mode, parameter edit by the PLC or allowed tuning explains);
   *  6. each output's applied value: clamped, dead-banded and rate-limited while active, tracking
   *     its AO while not;
   *  7. the staged edit, checked and applied whole.
@@ -108,9 +109,12 @@ object AcStep:
       put("Prev_AcaCycle", v("Aca_Cycle"))
       slots.foreach(n => put(s"Output${n}_Taken", v(s"Output${n}_Target")))
       if f("Prev_Seen") then
-        if v("Event_Count") != v("Prev_EventCount") && v("Event_Code") == 18 then put("Fault_PageAction", true)
-        if v("Model_Version") != v("Prev_ModelVersion") && v("Autotune_Answered") == v("Prev_AutotuneAnswered") &&
-           v("Restore_Answered") == v("Prev_RestoreAnswered") then put("Fault_ModelUnasked", true)
+        def event(code: Int) = v("Event_Count") != v("Prev_EventCount") && v("Event_Code") == code
+        if event(18) then put("Fault_PageAction", true)
+        val answered = v("Autotune_Answered") != v("Prev_AutotuneAnswered") || v("Restore_Answered") != v("Prev_RestoreAnswered")
+        val learning = v("Status_Mode") == 1 || v("Status_Mode") == 3
+        val asked    = answered || learning || event(19) || (event(12) && f("Adaptation_Allowed"))
+        if v("Model_Version") != v("Prev_ModelVersion") && !asked then put("Fault_ModelUnasked", true)
       put("Prev_Seen", true)
       Seq("EventCount" -> "Event_Count", "ModelVersion" -> "Model_Version",
         "AutotuneAnswered" -> "Autotune_Answered", "RestoreAnswered" -> "Restore_Answered")

@@ -78,6 +78,11 @@ A release's section below, under `## <version>`, is also its GitHub Release's te
   an assignment in one of those states, this happened even when the file had not been edited. If
   you used either with 1.0.0, compare the project with a copy from before: `sigma reverse` leaves
   one, a `.bak` file, for its last run only.
+- **The advanced controller no longer raises an alarm at the end of every Learn.**
+  `Fault_ModelUnasked` reports a model that changed with nothing from the PLC to explain it, and a
+  Learn commanded by the PLC set it too, in Structured Text and in the simulation. Learn and hybrid
+  mode, the PLC's own parameter edit and a tuning the PLC allows now count as explanations, beside
+  an answered request. Generate the controller again to have it.
 
 ## 1.0.0
 

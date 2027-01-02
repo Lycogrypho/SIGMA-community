@@ -102,8 +102,10 @@ rec.Status_Active := (rec.Mode <> 0) AND (rec.Station = 0) AND NOT Stale AND NOT
 rec.Val_Eff := rec.Status_Active;
 
 (* 5 What the ACA wrote - taken in the scan aca.cycle changes, every target being written first;
-     from the second such scan, a page action (event 18) and a model change no request answered
-     are latched until acknowledged *)
+     from the second such scan, a page action (event 18) and an unasked model change are latched
+     until acknowledged. A model change is asked for by a request answered, by learn or hybrid mode
+     (status.mode 1 or 3), by the PLC's own parameter edit (event 19) or by a tuning (event 12)
+     while adaptation is allowed *)
 IF rec.Aca_Cycle <> rec.Prev_AcaCycle THEN
     rec.Prev_AcaCycle := rec.Aca_Cycle;
     (* SIGMA:EACH output *)
@@ -114,7 +116,10 @@ IF rec.Aca_Cycle <> rec.Prev_AcaCycle THEN
             rec.Fault_PageAction := TRUE;
         END_IF;
         IF (rec.Model_Version <> rec.Prev_ModelVersion) AND (rec.Autotune_Answered = rec.Prev_AutotuneAnswered)
-           AND (rec.Restore_Answered = rec.Prev_RestoreAnswered) THEN
+           AND (rec.Restore_Answered = rec.Prev_RestoreAnswered)
+           AND (rec.Status_Mode <> 1) AND (rec.Status_Mode <> 3)
+           AND ((rec.Event_Count = rec.Prev_EventCount)
+                OR ((rec.Event_Code <> 19) AND ((rec.Event_Code <> 12) OR NOT rec.Adaptation_Allowed))) THEN
             rec.Fault_ModelUnasked := TRUE;
         END_IF;
     END_IF;

@@ -233,3 +233,8 @@ and readiness, the model and best versions with their fitness, the autotune and 
 with their answers, the last event, and the faults. An action taken from the ACA's own page
 (event 18) is called out until it is acknowledged. Every code is shown by its name in the
 contract.
+
+The fault `ModelUnasked` says that the model changed with nothing from the PLC to explain it, and
+stays until it is acknowledged. A change is explained by an autotune or a restore answered, by learn
+or hybrid mode, by the PLC's own parameter edit (event 19), and by a tuning (event 12) while
+adaptation is allowed.
